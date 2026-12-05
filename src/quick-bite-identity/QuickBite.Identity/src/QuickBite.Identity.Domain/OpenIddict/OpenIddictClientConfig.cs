@@ -17,6 +17,9 @@ public class OpenIddictScopeConfig
 
     /// <summary>The resource (API) this scope protects (usually same as Name)</summary>
     public string Resource { get; set; } = string.Empty;
+
+    /// <summary>Permission group names allowed for tokens requesting this scope.</summary>
+    public List<string> AllowedPermissionGroups { get; set; } = new();
 }
 
 /// <summary>
@@ -67,4 +70,13 @@ public class OpenIddictClientConfig
     /// Seeded via IPermissionDataSeeder using ClientPermissionValueProvider.
     /// </summary>
     public List<string> Permissions { get; set; } = new();
+
+    /// <summary>Fallback permission group names allowed for this client when scope mapping is generic or absent.</summary>
+    public List<string> AllowedPermissionGroups { get; set; } = new();
+
+    /// <summary>Whether built-in ABP permission groups (e.g. AbpIdentity, SettingManagement) are included in access tokens.</summary>
+    public bool IncludeAbpBuiltInPermissions { get; set; } = false;
+
+    /// <summary>Optional per-client override for max inline permissions before triggering perm_overage.</summary>
+    public int? MaxInlinePermissions { get; set; }
 }
