@@ -68,6 +68,9 @@ public class OrderHttpApiHostModule : AbpModule
 
         ConfigureKafka(configuration);
         ConfigureAuthentication(context, configuration);
+        context.Services.AddHttpClient();
+        context.Services.AddMemoryCache();
+        context.Services.AddHttpContextAccessor();
         ConfigureBundles();
         ConfigureUrls(configuration);
         ConfigureConventionalControllers();
