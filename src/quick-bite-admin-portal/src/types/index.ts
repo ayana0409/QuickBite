@@ -145,6 +145,8 @@ export interface DecodedJwtClaims {
   phone_number_verified?: string;
   email_verified?: string;
   permissions?: string | string[];
+  perm_overage?: boolean | string;
+  pver?: string;
   idp?: string;
   iss?: string;
   exp?: number;
