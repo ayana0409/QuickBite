@@ -12,7 +12,8 @@ Tài liệu này cung cấp hướng dẫn kỹ thuật chi tiết, đầy đủ
    - [3.2. Đăng nhập bằng Google (Google OAuth Exchange)](#32-đăng-nhập-bằng-google-google-oauth-exchange)
    - [3.3. Tự động làm mới Token (Refresh Token Grant)](#33-tự-động-làm-mới-token-refresh-token-grant)
    - [3.4. Lấy thông tin tài khoản (User Info Endpoint)](#34-lấy-thông-tin-tài-khoản-user-info-endpoint)
-   - [3.5. Đăng xuất (Logout Flow)](#35-đăng-xuất-logout-flow)
+   - [3.5. Lấy danh sách quyền khi vượt ngưỡng (My Permissions Endpoint)](#35-lấy-danh-sách-quyền-khi-vượt-ngưỡng-my-permissions-endpoint)
+   - [3.6. Đăng xuất (Logout Flow)](#36-đăng-xuất-logout-flow)
 4. [Cấu Trúc JWT Token & Ma Trận Phân Quyền (RBAC)](#4-cấu-trúc-jwt-token--ma-trận-phân-quyền-rbac)
 5. [Mẫu Code Tích Hợp Frontend (TypeScript / React)](#5-mẫu-code-tích-hợp-frontend-typescript--react)
    - [5.1. Module Auth Service (`authService.ts`)](#51-module-auth-service-authservicets)
@@ -227,7 +228,37 @@ curl -X POST "https://quick-bite-identity.onrender.com/connect/token" \
 
 ---
 
-### 3.5. Đăng xuất (Logout Flow)
+### 3.5. Lấy danh sách quyền khi vượt ngưỡng (My Permissions Endpoint)
+
+Khi tài khoản có số quyền được cấp vượt quá ngưỡng inline (mặc định `40` quyền, ví dụ Admin trên `QuickBite_Portal`), JWT `access_token` sẽ không nhồi mảng `permissions` mà thay bằng `"perm_overage": true` và `"pver"`. Client/Backend cần gọi endpoint này **1 lần** rồi cache cục bộ theo `{sub}:{pver}`.
+
+* **Endpoint:** `GET /api/auth/my-permissions`
+* **Headers:** `Authorization: Bearer <access_token>`
+* **Query Params (tùy chọn):** `?group=Catalog` (lọc theo đúng Permission Group nếu microservice chỉ quan tâm domain của mình).
+
+#### cURL Mẫu:
+```bash
+curl -X GET "https://quick-bite-identity.onrender.com/api/auth/my-permissions?group=Catalog" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+#### Response (`200 OK`):
+```json
+{
+  "sub": "3a2475af-0258-04a0-c31f-8d0a7ee5ea73",
+  "clientId": "QuickBite_Portal",
+  "pver": "30a9e431",
+  "permissions": [
+    "Catalog.Restaurants",
+    "Catalog.Restaurants.View",
+    "Catalog.Restaurants.Create"
+  ]
+}
+```
+
+---
+
+### 3.6. Đăng xuất (Logout Flow)
 
 1. Xóa toàn bộ token (`accessToken`, `refreshToken`, `idToken`) khỏi local storage / state store.
 2. Xóa Authorization header khỏi HTTP Client instance.
@@ -237,26 +268,42 @@ curl -X POST "https://quick-bite-identity.onrender.com/connect/token" \
 
 ## 4. Cấu Trúc JWT Token & Ma Trận Phân Quyền (RBAC)
 
-### 🧩 Cấu trúc Claims trong `access_token`
+### 🧩 Cấu trúc Claims trong `access_token` (Đã tối ưu)
 
-Khi decode token JWT, payload chứa các thông tin sau:
+`QuickBite.Identity` áp dụng 2 lớp tinh gọn token để đảm bảo kích thước `access_token` luôn gọn nhẹ (< 4KB, và < 1KB ở chế độ Overage) và cô lập quyền giữa các dự án:
 
+1. **Lọc quyền theo `Scope` / `ClientId`**: Chỉ cấp các nhóm quyền thuộc phạm vi dự án đang đăng nhập (ưu tiên `Scope`, fallback theo `ClientId`). Các quyền built-in của ABP (`AbpIdentity.*`, `SettingManagement.*`...) chỉ cấp cho `QuickBite_Portal`.
+2. **Tách Claim Destinations**:
+   - **`access_token` giữ**: `sub`, `role` / `roles`, `email`, `preferred_username`, `client_id`, `pver`, và (`permissions` **hoặc** `perm_overage`).
+   - **`id_token` & `/connect/userinfo` giữ**: `given_name`, `family_name`, `name`, `phone_number`, `phone_number_verified`, `address`.
+3. **2 chế độ phát hành quyền trong `access_token`**:
+
+**Chế độ A — Inline Permissions ($\le 40$ quyền trong phạm vi dự án):**
 ```json
 {
-  "iss": "https://quick-bite-identity.onrender.com",
+  "iss": "https://quick-bite-identity.onrender.com/",
   "sub": "3a2301f8-d287-b1c0-5279-44e8d32753dd",
-  "unique_name": "subadmin",
-  "preferred_username": "subadmin",
-  "email": "subadmin@quickbite.vn",
-  "role": [
-    "sub-admin",
-    "quickbite-sub-admin"
-  ],
-  "permissions": [
-    "AbpIdentity.Users",
-    "Order.Orders.AdminView"
-  ],
+  "preferred_username": "staff01",
+  "email": "staff01@quickbite.vn",
+  "role": "merchant",
+  "pver": "9f82a1c4",
+  "permissions": "[\"Catalog.Restaurants.View\",\"Catalog.FoodItems.Update\"]",
   "exp": 1724578800,
+  "client_id": "QuickBite_Portal"
+}
+```
+
+**Chế độ B — Overage Claim ($> 40$ quyền, ví dụ Admin trên `QuickBite_Portal`):**
+```json
+{
+  "iss": "https://quick-bite-identity.onrender.com/",
+  "sub": "3a2475af-0258-04a0-c31f-8d0a7ee5ea73",
+  "preferred_username": "thuan",
+  "email": "thuan@quickbite.com",
+  "role": "admin",
+  "pver": "30a9e431",
+  "perm_overage": true,
+  "exp": 1796456397,
   "client_id": "QuickBite_Portal"
 }
 ```
@@ -435,6 +482,18 @@ export function extractUserFromClaims(claims: any) {
   };
 }
 
+function isPermissionOverage(claims: any): boolean {
+  return claims?.perm_overage === true || claims?.perm_overage === 'true';
+}
+
+async function fetchMyPermissions(accessToken: string): Promise<string[]> {
+  const res = await axios.get<{ permissions?: string[] }>(
+    `${identityBaseUrl}/api/auth/my-permissions`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  return Array.isArray(res.data?.permissions) ? res.data.permissions : [];
+}
+
 export async function loginUser(credentials: { username: string; password: string }) {
   const params = new URLSearchParams();
   params.append('grant_type', 'password');
@@ -448,6 +507,9 @@ export async function loginUser(credentials: { username: string; password: strin
 
   const claims = parseJwt(access_token) || parseJwt(id_token || '');
   const user = extractUserFromClaims(claims);
+  if (isPermissionOverage(claims)) {
+    user.permissions = await fetchMyPermissions(access_token);
+  }
 
   useAuthStore.getState().setAuth(user, access_token, refresh_token, id_token);
   return user;
@@ -459,6 +521,9 @@ export async function loginWithGoogle(idToken: string) {
 
   const claims = parseJwt(access_token) || parseJwt(id_token || '');
   const user = extractUserFromClaims(claims);
+  if (isPermissionOverage(claims)) {
+    user.permissions = await fetchMyPermissions(access_token);
+  }
 
   useAuthStore.getState().setAuth(user, access_token, refresh_token, id_token);
   return user;
@@ -666,6 +731,28 @@ spring:
 
 ---
 
+### 6.4. Xử lý Overage Claim (`perm_overage = true`) trên Backend
+
+Nếu Backend Resource Server kiểm tra phân quyền chi tiết (`permissions`) thay vì chỉ kiểm tra `role`, hãy bổ sung nhánh fallback khi JWT có `perm_overage === true`:
+
+```typescript
+// Cache key should include both user subject and permission version (pver)
+const cacheKey = `perms:${user.sub}:${user.pver ?? 'v0'}`;
+
+if (user.perm_overage === true || user.perm_overage === 'true') {
+  // 1. Check local memory/Redis cache (TTL: 5 minutes)
+  // 2. On cache miss, fetch once from Identity:
+  const res = await fetch(`${identityUrl}/api/auth/my-permissions?group=Catalog`, {
+    headers: { Authorization: req.headers.authorization },
+  });
+  const { permissions } = await res.json();
+}
+```
+
+> Dự án nào phân quyền thuần theo `role` (như `QuickTest`) hoặc có $\le 40$ quyền trong phạm vi Scope/ClientId **không cần** triển khai đoạn fallback này.
+
+---
+
 ## 7. Bảng Mã Lỗi Thường Gặp & Khắc Phục
 
 | Mã lỗi / Error Code | Nguyên nhân | Hướng khắc phục |
@@ -673,8 +760,9 @@ spring:
 | `invalid_grant` | Tên đăng nhập hoặc mật khẩu không chính xác; hoặc Refresh Token đã hết hạn / bị thu hồi. | Kiểm tra lại credentials hoặc yêu cầu người dùng đăng nhập lại từ đầu. |
 | `invalid_client` | Sai `client_id` (không khớp với cấu hình OpenIddict). | Đảm bảo gửi chính xác `client_id=QuickBite_Portal`. |
 | `invalid_scope` | Scope yêu cầu không nằm trong danh sách được phép. | Sử dụng chuỗi scope chuẩn: `openid profile email roles offline_access Identity`. |
+| Không có `refresh_token` | Request `/connect/token` thiếu scope `offline_access`. | Bổ sung `offline_access` vào tham số `scope` khi gọi `/connect/token`. |
 | `401 Unauthorized` | Access Token đã hết hạn hoặc không truyền header `Authorization`. | Kích hoạt luồng `grant_type=refresh_token` để đổi token mới. |
-| `403 Forbidden` | Token hợp lệ nhưng Role của user không có quyền truy cập endpoint. | Kiểm tra lại Ma Trận Phân Quyền (RBAC) trong mục 4. |
+| `403 Forbidden` | Token hợp lệ nhưng Role/Permission không đủ; hoặc JWT có `perm_overage: true` nhưng service chưa gọi `/api/auth/my-permissions`. | Kiểm tra Role Matrix hoặc bổ sung fallback `/api/auth/my-permissions` (Mục 6.4). |
 | `JWKS fetch failed` | Backend không kết nối được tới `/.well-known/jwks` của Identity Service. | Kiểm tra kết nối mạng và biến môi trường `IDENTITY_URL`. |
 
 ---

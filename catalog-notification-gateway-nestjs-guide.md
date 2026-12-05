@@ -269,13 +269,19 @@ passport.use(
       cache: true,
       rateLimit: true,
       jwksRequestsPerMinute: 5,
-      jwksUri: `${identityUrl}/.well-known/jwks.json`,
+      jwksUri: `${identityUrl}/.well-known/jwks`,
     }),
     jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
     algorithms: ['RS256'],
   })
 );
 ```
+
+### 5.1. Phân quyền & Overage Fallback (`PermissionGuard`)
+* **Inline Mode ($\le 40$ quyền)**: `PermissionGuard` đọc trực tiếp mảng/JSON string từ `user.permissions`.
+* **Overage Mode (`perm_overage === true`)**:
+  * **API Gateway**: Tự động gọi `GET ${IDENTITY_URL}/api/auth/my-permissions` và cache theo key `auth:perms:{sub}:{pver}` trên Redis (`RedisCacheService`, fallback in-memory `Map`, TTL 5 phút) kèm in-flight request coalescing.
+  * **Catalog Service**: Tự động gọi `GET ${IDENTITY_SERVICE_URL}/api/auth/my-permissions?group=Catalog` và cache theo key `catalog:perms:{sub}:{pver}` (in-memory `Map`, TTL 5 phút) kèm in-flight request coalescing.
 
 ---
 

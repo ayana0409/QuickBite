@@ -1273,6 +1273,10 @@ Base path: `/v1/payments`
 #### `POST /connect/token` (Password Grant — Login)
 *Cấp phát Access Token & Refresh Token khi người dùng đăng nhập bằng tài khoản và mật khẩu.*
 
+> **Lưu ý Token Optimization:**
+> - Cần truyền `offline_access` trong `scope` để nhận `refresh_token`.
+> - Quyền trong `access_token` được lọc theo `Scope` / `ClientId`. Nếu số quyền được cấp vượt quá `40`, JWT sẽ trả về `"perm_overage": true` + `"pver"` thay vì nhồi mảng `permissions`; client/service gọi `GET /api/auth/my-permissions` để lấy danh sách quyền đầy đủ.
+
 **Content-Type:** `application/x-www-form-urlencoded`
 
 **Request Body:**
@@ -1341,6 +1345,29 @@ scope=openid profile email roles offline_access Identity
 {
   "token": "eyJhbGciOi...",
   "expireIn": 3600
+}
+```
+
+---
+
+#### `GET /api/auth/my-permissions`
+*Lấy danh sách quyền đã lọc theo Scope/ClientId của token đang gọi (dùng khi JWT có `"perm_overage": true`).*
+
+**Auth:** `Bearer <access_token>`
+
+**Query Params (tùy chọn):** `?group=Catalog` (hoặc `Order`, `Identity`, `Gateway`, `Device`)
+
+**Response** `200`:
+```json
+{
+  "sub": "3a2475af-0258-04a0-c31f-8d0a7ee5ea73",
+  "clientId": "QuickBite_Portal",
+  "pver": "30a9e431",
+  "permissions": [
+    "Catalog.Restaurants",
+    "Catalog.Restaurants.View",
+    "Order.Orders.AdminView"
+  ]
 }
 ```
 
