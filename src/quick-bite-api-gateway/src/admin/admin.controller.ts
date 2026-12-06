@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Req, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Param, Body, Req, Query, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AdminService } from './admin.service';
@@ -136,6 +136,39 @@ export class AdminController {
       },
       authHeader,
     );
+  }
+
+  /**
+   * POST /api/admin/restaurants
+   * Creates a restaurant after validating that ownerId is an active Merchant without an existing restaurant.
+   */
+  @Post('restaurants')
+  async createAdminRestaurant(
+    @Req() req: Request,
+    @Body() body: any,
+  ) {
+    const user = (req as any).user;
+    this.adminService.validateAdminPortalAccess(user);
+
+    const authHeader = req.headers.authorization;
+    return this.adminService.createAdminRestaurant(body, authHeader);
+  }
+
+  /**
+   * PATCH /api/admin/restaurants/:id
+   * Updates a restaurant. If ownerId is provided and changed, validates that the new owner is an active Merchant without another restaurant.
+   */
+  @Patch('restaurants/:id')
+  async updateAdminRestaurant(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: any,
+  ) {
+    const user = (req as any).user;
+    this.adminService.validateAdminPortalAccess(user);
+
+    const authHeader = req.headers.authorization;
+    return this.adminService.updateAdminRestaurant(id, body, authHeader);
   }
 }
 
