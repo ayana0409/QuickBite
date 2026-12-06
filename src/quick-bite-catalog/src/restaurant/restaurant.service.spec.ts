@@ -113,9 +113,22 @@ describe('RestaurantService', () => {
             coordinates: createDto.address.geo.coordinates,
           },
         },
+        location: {
+          type: 'Point',
+          coordinates: createDto.address.geo.coordinates,
+        },
       });
       expect(repository.save).toHaveBeenCalledWith(mockRestaurant);
       expect(result).toEqual(mockRestaurant);
+    });
+
+    it('should throw ConflictException if merchant already owns a restaurant', async () => {
+      repository.findOne
+        .mockResolvedValueOnce(null) // slug not taken
+        .mockResolvedValueOnce(mockRestaurant); // owner already has a restaurant
+
+      await expect(service.create(createDto)).rejects.toThrow(ConflictException);
+      expect(repository.save).not.toHaveBeenCalled();
     });
 
     it('should throw ConflictException if restaurant slug already exists', async () => {
@@ -247,6 +260,21 @@ describe('RestaurantService', () => {
       expect(repository.findOne).toHaveBeenCalledWith({
         where: { slug: 'existing-slug' },
       });
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException when transferring ownership to a merchant who already owns another restaurant', async () => {
+      const newOwnerId = '123e4567-e89b-12d3-a456-426614174099';
+      mockQueryBuilder.getOne.mockResolvedValue({ ...mockRestaurant });
+      repository.findOne.mockResolvedValue({
+        ...mockRestaurant,
+        id: 'other-restaurant-id',
+        ownerId: newOwnerId,
+      });
+
+      await expect(
+        service.update(mockRestaurant.id, { ownerId: newOwnerId }),
+      ).rejects.toThrow(ConflictException);
       expect(repository.save).not.toHaveBeenCalled();
     });
 

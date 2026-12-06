@@ -5,6 +5,7 @@ import {
     ArrayMaxSize,
     IsString,
     IsOptional,
+    Matches,
     ValidateNested,
 } from 'class-validator';
 
@@ -38,7 +39,12 @@ class AddressDto {
 }
 
 export class CreateRestaurantDto {
+    // Accepts both standard RFC 4122 UUIDs and ABP Sequential GUIDs (8-4-4-4-12 hex format)
     @IsString()
+    @Matches(
+        /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/,
+        { message: 'ownerId must be a valid UUID' },
+    )
     ownerId!: string;
 
     @IsString()
