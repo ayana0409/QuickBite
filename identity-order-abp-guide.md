@@ -77,14 +77,22 @@ src/
   * `grant_type=client_credentials`: Giao tiếp an toàn giữa các service nội bộ.
 * **Public Discovery:**
   * `GET /.well-known/openid-configuration`: Cấu hình OIDC metadata.
-  * `GET /.well-known/jwks.json`: Public Key Sets để Gateway verify JWT RS256.
+  * `GET /.well-known/jwks`: Public Key Sets để Gateway/Microservices verify JWT RS256.
+  * `GET /connect/userinfo`: Thông tin hồ sơ người dùng (`name`, `given_name`, `family_name`, `phone_number`, `address`).
 * **REST API:**
+  * `GET /api/auth/my-permissions`: Trả về danh sách quyền đã lọc theo Scope/ClientId (hỗ trợ `?group=...`), dùng cho cơ chế Overage Claim (`perm_overage: true`).
   * `POST /api/app/auth/register`: Đăng ký tài khoản mới.
   * `POST /api/app/auth/google-login`: Đăng nhập qua Google Token.
   * `GET /api/app/auth/profile`: Lấy thông tin cá nhân kèm Roles/Permissions.
   * `PUT /api/app/auth/profile`: Cập nhật thông tin cá nhân.
   * `GET /api/identity/users`: Danh sách người dùng (Quản trị Admin).
   * `GET /api/identity/roles`: Danh sách vai trò và phân quyền.
+
+### 2.4. Cơ chế Tinh gọn JWT Token (Scoped Permissions & Overage Claim)
+* **`ScopedPermissionOpenIddictHandler`** (`OpenIddictServerEvents.ProcessSignInContext`, chạy trước `PrepareAccessTokenPrincipal`):
+  * **Tách Claim Destinations**: Giữ `sub`, `role`, `email`, `preferred_username` trong `access_token`; chuyển `given_name`, `family_name`, `name`, `phone_number`, `phone_number_verified`, `address` sang `id_token` & `/connect/userinfo`.
+  * **Lọc quyền theo Scope / ClientId (`ScopedPermissionResolver`)**: Ưu tiên `AllowedPermissionGroups` từ `Scope`, fallback sang `ClientId` trong `appsettings.json`. Quyền built-in ABP chỉ cấp cho `QuickBite_Portal`. Sử dụng batch check `IsGrantedAsync(principal, candidateNames)` để loại bỏ N+1 query.
+  * **Overage Claim (`DefaultMaxInlinePermissions = 40`)**: Khi số quyền $\le 40$, nhồi thẳng `permissions` + `pver` vào JWT; khi $> 40$, thay bằng `"perm_overage": true` + `"pver"` để giữ JWT dưới ~1 KB.
 
 ---
 
@@ -95,6 +103,7 @@ src/
 * Đóng vai trò **Saga Orchestrator State Machine** điều phối luồng giao dịch phân tán qua Kafka.
 * Duy trì bản sao cục bộ (`FoodItem` Replica) từ Catalog Service để tính toán giá kèm Toppings/Variants tức thì.
 * Đảm bảo an toàn giao dịch với **Transactional Outbox** và **Idempotent Inbox**.
+* **Phân quyền (`ClaimPermissionValueProvider`)**: Hỗ trợ cả inline `permissions` claim lẫn fallback gọi `GET /api/auth/my-permissions?group=Order` khi `perm_overage == true`, kèm cache cục bộ `IMemoryCache` (`order:perms:{sub}:{pver}`, TTL 5 phút).
 
 ### 3.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |

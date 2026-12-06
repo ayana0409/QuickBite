@@ -16,13 +16,14 @@ using Microsoft.OpenApi.Models;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using OpenIddict.Validation.AspNetCore;
-using QuickBite.Identity.Claims;
 using QuickBite.Identity.EntityFrameworkCore;
 using QuickBite.Identity.Localization;
 using QuickBite.Identity.MultiTenancy;
+using QuickBite.Identity.OpenIddict;
 using QuickBite.Identity.Web.HealthCheck;
 using QuickBite.Identity.Web.Menus;
 using QuickBite.Identity.Web.Middleware;
+using QuickBite.Identity.Web.OpenIddict;
 using System;
 using System.IO;
 using System.Linq;
@@ -111,6 +112,8 @@ public class IdentityWebModule : AbpModule
                 .AllowRefreshTokenFlow()
                 .AllowPasswordFlow()
                 .AllowClientCredentialsFlow();
+
+            serverBuilder.AddEventHandler(ScopedPermissionOpenIddictHandler.Descriptor);
 
             serverBuilder.RegisterScopes(
                 OpenIddictConstants.Scopes.OpenId,
@@ -242,7 +245,8 @@ public class IdentityWebModule : AbpModule
         var hostingEnvironment = context.Services.GetHostingEnvironment();
         var configuration = context.Services.GetConfiguration();
         
-        context.Services.AddTransient<PermissionClaimsPrincipalContributor>();
+        context.Services.Configure<OpenIddictTokenOptimizationOptions>(
+            configuration.GetSection(OpenIddictTokenOptimizationOptions.SectionName));
         context.Services.AddHttpClient();
 
         ConfigureDataProtection(context);
@@ -354,9 +358,6 @@ public class IdentityWebModule : AbpModule
         context.Services.Configure<AbpClaimsPrincipalFactoryOptions>(options =>
         {
             options.IsDynamicClaimsEnabled = true;
-            options.Contributors.Add(
-                typeof(PermissionClaimsPrincipalContributor)
-            );
         });
 
         // context.Services.AddAuthentication()

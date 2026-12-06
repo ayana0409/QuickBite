@@ -14,6 +14,26 @@ const identityClient = axios.create({
 });
 
 /**
+ * Check whether the JWT indicates permission overage mode.
+ */
+function isPermissionOverage(claims: DecodedJwtClaims): boolean {
+  return claims.perm_overage === true || claims.perm_overage === 'true';
+}
+
+/**
+ * Fetch full scoped permissions from Identity when perm_overage is active.
+ */
+async function fetchMyPermissions(accessToken: string, baseUrl: string = identityBaseUrl): Promise<string[]> {
+  const res = await axios.get<{ permissions?: string[] }>(`${baseUrl.replace(/\/$/, '')}/api/auth/my-permissions`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    timeout: 30000,
+  });
+  return Array.isArray(res.data?.permissions) ? res.data.permissions : [];
+}
+
+/**
  * Utility function to parse standard JWT payload safely
  */
 export function parseJwt<T = DecodedJwtClaims>(token: string): T | null {
@@ -130,6 +150,9 @@ export async function loginUser(credentials: LoginRequest): Promise<User> {
   }
 
   const user = extractUserFromClaims(claims);
+  if (isPermissionOverage(claims)) {
+    user.permissions = await fetchMyPermissions(accessToken, identityBaseUrl);
+  }
 
   // Store in Zustand with refresh_token
   useAuthStore.getState().setAuth(user, accessToken, response.refresh_token, response.id_token);
@@ -163,6 +186,10 @@ export async function loginWithGoogle(idToken: string): Promise<User> {
   user.provider = 'google';
   user.isGoogle = true;
 
+  if (isPermissionOverage(claims)) {
+    user.permissions = await fetchMyPermissions(accessToken, identityUrl);
+  }
+
   useAuthStore.getState().setAuth(user, accessToken, response.refresh_token, response.id_token);
   return user;
 }
@@ -192,9 +219,27 @@ export async function refreshAccessToken(): Promise<{ accessToken: string; refre
   }
 
   const newRefreshToken = response.refresh_token || currentRefreshToken;
+  const previousAccessToken = useAuthStore.getState().accessToken;
+  const oldClaims = previousAccessToken ? parseJwt<DecodedJwtClaims>(previousAccessToken) : null;
+  const newClaims = parseJwt<DecodedJwtClaims>(newAccessToken);
 
   // Update store with new tokens
   useAuthStore.getState().setTokens(newAccessToken, newRefreshToken);
+
+  // Sync permissions if overage is active and pver changed (or user permissions are empty)
+  if (newClaims && isPermissionOverage(newClaims)) {
+    const currentUser = useAuthStore.getState().user;
+    const pverChanged = !oldClaims?.pver || oldClaims.pver !== newClaims.pver;
+    if (pverChanged || !currentUser?.permissions?.length) {
+      try {
+        const refreshedPermissions = await fetchMyPermissions(newAccessToken, identityBaseUrl);
+        useAuthStore.getState().updateUser({ permissions: refreshedPermissions });
+      } catch (err) {
+        console.warn('⚠️ [AUTH] Failed to refresh overage permissions:', err);
+      }
+    }
+  }
+
   console.log('✅ [AUTH] Access token refreshed successfully.');
 
   return {

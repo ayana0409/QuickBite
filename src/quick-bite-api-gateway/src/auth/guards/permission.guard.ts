@@ -1,20 +1,37 @@
 import {
   CanActivate,
   ExecutionContext,
-  Injectable,
   ForbiddenException,
+  Injectable,
+  Optional,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
+import { RedisCacheService } from '../../cache/redis-cache.service';
+
+interface CachedPermissionsEntry {
+  perms: string[];
+  expiresAt: number;
+}
+
+const PERMISSION_CACHE_TTL_SECONDS = 300;
+const PERMISSION_CACHE_TTL_MS = PERMISSION_CACHE_TTL_SECONDS * 1000;
 
 /**
- * Guard that verifies user permissions against required endpoint permissions
+ * Guard that verifies user permissions against required endpoint permissions,
+ * supporting both inline JWT claims and Identity overage resolution.
  */
 @Injectable()
 export class PermissionGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  private readonly memoryCache = new Map<string, CachedPermissionsEntry>();
+  private readonly inFlightFetches = new Map<string, Promise<string[]>>();
 
-  canActivate(context: ExecutionContext): boolean {
+  constructor(
+    private readonly reflector: Reflector,
+    @Optional() private readonly redisCacheService?: RedisCacheService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     if (process.env.BYPASS_AUTH === 'true') {
       return true;
     }
@@ -32,34 +49,14 @@ export class PermissionGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const user = request.user;
 
-    console.log('[PermissionGuard] JWT User payload:', JSON.stringify(user, null, 2));
-
     if (!user) {
       throw new ForbiddenException('Access Denied');
     }
 
-    const rawPermissions = user.permissions ?? user.permission ?? user.role ?? user.roles ?? [];
-    let userPermissions: string[] = [];
-    
-    if (Array.isArray(rawPermissions)) {
-      userPermissions = rawPermissions;
-    } else if (typeof rawPermissions === 'string') {
-      try {
-        const parsed = JSON.parse(rawPermissions);
-        if (Array.isArray(parsed)) {
-          userPermissions = parsed;
-        } else {
-          userPermissions = [rawPermissions];
-        }
-      } catch {
-        // Handle comma or space separated strings
-        userPermissions = rawPermissions.split(/[,\s]+/).filter(Boolean);
-      }
-    }
+    const authHeader: string | undefined =
+      request.headers?.authorization ?? request.headers?.Authorization;
 
-    console.log('[PermissionGuard] Required permissions:', requiredPermissions);
-    console.log('[PermissionGuard] User raw permissions:', rawPermissions);
-    console.log('[PermissionGuard] User resolved permissions:', userPermissions);
+    const userPermissions = await this.resolveUserPermissions(user, authHeader);
 
     const hasPermission = requiredPermissions.every((required) =>
       userPermissions.some(
@@ -69,12 +66,140 @@ export class PermissionGuard implements CanActivate {
       ),
     );
 
-    console.log('[PermissionGuard] Has permission?', hasPermission);
-
     if (!hasPermission) {
-      throw new ForbiddenException(`Permission denied. Required: ${requiredPermissions.join(', ')}`);
+      throw new ForbiddenException(
+        `Permission denied. Required: ${requiredPermissions.join(', ')}`,
+      );
     }
 
     return true;
+  }
+
+  private async resolveUserPermissions(
+    user: any,
+    authHeader?: string,
+  ): Promise<string[]> {
+    const isOverage = user?.perm_overage === true || user?.perm_overage === 'true';
+    if (!isOverage) {
+      return this.parsePermissionsClaim(
+        user.permissions ?? user.permission ?? user.role ?? user.roles ?? [],
+      );
+    }
+
+    const cacheKey = `auth:perms:${user.sub ?? 'anon'}:${user.pver ?? 'v0'}`;
+    const cached = await this.getCachedPermissions(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    if (!authHeader) {
+      throw new ForbiddenException(
+        'Missing authorization header for overage permission resolution',
+      );
+    }
+
+    // Coalesce concurrent cache misses for the same user and permission version
+    const existingFlight = this.inFlightFetches.get(cacheKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
+
+    const fetchPromise = this.fetchAndCachePermissions(
+      cacheKey,
+      authHeader,
+      user?.iss,
+    ).finally(() => this.inFlightFetches.delete(cacheKey));
+
+    this.inFlightFetches.set(cacheKey, fetchPromise);
+    return fetchPromise;
+  }
+
+  private async getCachedPermissions(cacheKey: string): Promise<string[] | null> {
+    if (this.redisCacheService) {
+      try {
+        const redisCached = await this.redisCacheService.get<string[]>(cacheKey);
+        if (Array.isArray(redisCached)) {
+          return redisCached;
+        }
+      } catch {
+        // Fallback to in-memory cache if Redis is unavailable
+      }
+    }
+
+    const memEntry = this.memoryCache.get(cacheKey);
+    if (memEntry && memEntry.expiresAt > Date.now()) {
+      return memEntry.perms;
+    }
+    if (memEntry) {
+      this.memoryCache.delete(cacheKey);
+    }
+
+    return null;
+  }
+
+  private async fetchAndCachePermissions(
+    cacheKey: string,
+    authHeader: string,
+    issuer?: string,
+  ): Promise<string[]> {
+    const identityUrl = (
+      process.env.IDENTITY_URL ||
+      issuer ||
+      'http://localhost:44391'
+    ).replace(/\/$/, '');
+
+    const response = await fetch(`${identityUrl}/api/auth/my-permissions`, {
+      headers: { Authorization: authHeader },
+    });
+
+    if (!response.ok) {
+      throw new ForbiddenException(
+        `Failed to resolve overage permissions (status ${response.status})`,
+      );
+    }
+
+    const payload = (await response.json()) as { permissions?: string[] };
+    const permissions = Array.isArray(payload?.permissions)
+      ? payload.permissions
+      : [];
+
+    this.memoryCache.set(cacheKey, {
+      perms: permissions,
+      expiresAt: Date.now() + PERMISSION_CACHE_TTL_MS,
+    });
+
+    if (this.redisCacheService) {
+      try {
+        await this.redisCacheService.set(
+          cacheKey,
+          permissions,
+          PERMISSION_CACHE_TTL_SECONDS,
+        );
+      } catch {
+        // Ignore Redis write failures; in-memory cache remains active
+      }
+    }
+
+    return permissions;
+  }
+
+  private parsePermissionsClaim(rawPermissions: unknown): string[] {
+    if (Array.isArray(rawPermissions)) {
+      return rawPermissions.map(String);
+    }
+
+    if (typeof rawPermissions === 'string') {
+      try {
+        const parsed = JSON.parse(rawPermissions);
+        if (Array.isArray(parsed)) {
+          return parsed.map(String);
+        }
+        return [rawPermissions];
+      } catch {
+        return rawPermissions.split(/[,\s]+/).filter(Boolean);
+      }
+    }
+
+    return [];
   }
 }
