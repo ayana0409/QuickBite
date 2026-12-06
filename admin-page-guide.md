@@ -186,7 +186,11 @@ Nhằm xử lý bài toán **Cold-Start (ngủ đông)** khi backend deploy trê
 
 ### 6.1. Dành cho Quản trị viên (Admin)
 1. **Analytics Dashboard (`/admin/dashboard`):** Tổng doanh thu toàn sàn, số đơn thành công, biểu đồ xu hướng doanh thu theo tuần/tháng bằng **Recharts**.
-2. **Quản lý Nhà hàng (`/admin/restaurants`):** Bật/tắt trạng thái hoạt động (`ACTIVE`, `CLOSED`, `SUSPENDED`), tìm kiếm theo tên hoặc chủ quán.
+2. **Quản lý Nhà hàng (`/admin/restaurants`):**
+   * Hiển thị tên và email chủ sở hữu thật (được ánh xạ từ `GET /api/admin/users`), tự động gắn nhãn cảnh báo *"Chủ tài khoản đã bị xóa"* đối với nhà hàng mồ côi chủ.
+   * Modal Tạo mới / Chỉnh sửa (`RestaurantModal`) tích hợp **Searchable Merchant Combobox** (tìm kiếm theo tên, email, username), chỉ lọc các tài khoản có role `Merchant`, đang hoạt động (`isActive = true`) và chưa sở hữu quán nào.
+   * Hỗ trợ chuyển chủ sở hữu và thực thi ràng buộc **1 Merchant chỉ sở hữu tối đa 1 nhà hàng** ở cả Frontend, API Gateway BFF (`POST/PATCH /api/admin/restaurants`) và Catalog Service; nếu tài khoản chủ cũ đã bị xóa, Admin vẫn có thể để trống ô chủ sở hữu để chỉnh sửa tên/địa chỉ/trạng thái mà không bị chặn.
+   * Chỉnh sửa địa chỉ theo đúng cấu trúc `AddressDto` (`line1`, `ward`, `district`, `city`, giữ nguyên tọa độ `geo` cũ) và bật/tắt trạng thái kinh doanh 2 chiều (`open` ↔ `closed`).
 3. **Trung tâm Xét duyệt Đối tác (`/admin/requests`):** Xem hồ sơ đăng ký mở quán của đối tác. Khi nhấn **Approve**, API Gateway gọi Catalog Service thực thi ACID transaction tạo mới nhà hàng.
 4. **Quản lý Người dùng (`/admin/users`):** Danh sách người dùng, phân vai trò (Admin / Merchant / Customer), khóa tài khoản vi phạm.
 5. **Kiểm duyệt Danh mục (`/admin/categories`):** Quản lý cây danh mục món ăn chuẩn toàn hệ thống.

@@ -124,9 +124,9 @@ export class FoodItem {
 ### 2.4. Endpoints Catalog Service (Port 3000)
 * **Restaurant API:**
   * `GET /restaurants`: Tìm kiếm nhà hàng có phân trang.
-  * `POST /restaurants`: Tạo nhà hàng mới (yêu cầu quyền Merchant/Admin).
+  * `POST /restaurants`: Tạo nhà hàng mới (validate `ownerId` UUID/ABP GUID và ràng buộc 1 Merchant chỉ sở hữu tối đa 1 nhà hàng).
   * `GET /restaurants/:id`: Chi tiết nhà hàng kèm thực đơn theo danh mục.
-  * `PUT /restaurants/:id`: Cập nhật thông tin nhà hàng.
+  * `PATCH /restaurants/:id`: Cập nhật thông tin nhà hàng, trạng thái (`open`/`closed`), địa chỉ (giữ nguyên `geo` nếu không đổi) hoặc chuyển chủ sở hữu (kiểm tra trùng `ownerId`).
 * **Food Items API:**
   * `GET /food-items`: Danh sách món ăn.
   * `POST /food-items`: Thêm món mới kèm variants và toppings.
@@ -214,6 +214,9 @@ Request Config Key (vd: ORDER_URL, RATE_LIMIT_MAX, GET_CACHE_TTL)
 | `COALESCING_ADDITIONAL_HEADERS` | *(trống)* | Danh sách header bổ sung để phân biệt cache key riêng lẻ (mặc định đã kèm Bearer Token). |
 
 ### 3.6. Các Endpoints Nổi bật tại API Gateway (Port 3001)
+* **Quản lý Nhà hàng Admin BFF:**
+  * `POST /api/admin/restaurants`: Tạo nhà hàng mới kèm kiểm tra liên dịch vụ (user tồn tại, đang active, có role `Merchant` bên Identity và chưa sở hữu quán nào bên Catalog).
+  * `PATCH /api/admin/restaurants/:id`: Cập nhật thông tin hoặc chuyển chủ sở hữu nhà hàng (chỉ validate chủ mới khi `ownerId` thay đổi; hỗ trợ giữ nguyên nếu chủ cũ đã bị xóa và Admin chỉ sửa trường khác).
 * **Báo cáo Chuyên sâu (Advanced Reports):**
   * `GET /api/admin/reports/charts`: Thống kê doanh thu theo mốc ngày và phân bổ đơn thành công/hủy (Globally Cached).
   * `GET /api/admin/reports/details`: Danh sách đơn hàng chi tiết có phân trang `page`, `limit`, `startDate`, `endDate`, `status` (Globally Cached).
