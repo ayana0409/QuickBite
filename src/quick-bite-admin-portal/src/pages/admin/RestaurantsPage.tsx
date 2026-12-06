@@ -1,15 +1,20 @@
-import { useState, useEffect } from 'react';
-import { Store, CheckCircle, PauseCircle, Edit3, Power } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Store, CheckCircle, PauseCircle, Edit3, Power, AlertTriangle } from 'lucide-react';
 import { DataTable } from '../../components/common/DataTable';
 import type { Column } from '../../components/common/DataTable';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { RestaurantModal } from '../../components/admin/RestaurantModal';
+import type { RestaurantSubmitPayload } from '../../components/admin/RestaurantModal';
 import { restaurantService } from '../../services/restaurantService';
-import type { Restaurant } from '../../types';
+import { userService } from '../../services/userService';
+import { toast } from '../../stores/toastStore';
+import type { Restaurant, User } from '../../types';
 
 export const RestaurantsPage = () => {
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [rawRestaurants, setRawRestaurants] = useState<Restaurant[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingUsers, setIsLoadingUsers] = useState<boolean>(true);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingRestaurant, setEditingRestaurant] = useState<Restaurant | null>(null);
 
@@ -17,28 +22,92 @@ export const RestaurantsPage = () => {
     setIsLoading(true);
     try {
       const data = await restaurantService.getRestaurants();
-      setRestaurants(data);
+      setRawRestaurants(data);
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Load all users from Admin BFF to resolve restaurant owners and filter eligible merchants
+  const fetchAllUsers = async () => {
+    setIsLoadingUsers(true);
+    try {
+      const pageSize = 100;
+      const firstPage = await userService.getUsers({ skipCount: 0, maxResultCount: pageSize });
+      let allUsers = [...firstPage];
+
+      // Continue fetching if the first page is full (up to 5 pages safeguard)
+      let skipCount = pageSize;
+      let page = 1;
+      while (firstPage.length === pageSize && page < 5) {
+        const nextPage = await userService.getUsers({ skipCount, maxResultCount: pageSize });
+        allUsers = allUsers.concat(nextPage);
+        if (nextPage.length < pageSize) break;
+        skipCount += pageSize;
+        page += 1;
+      }
+
+      setUsers(allUsers);
+    } finally {
+      setIsLoadingUsers(false);
+    }
+  };
+
   useEffect(() => {
     fetchRestaurants();
+    fetchAllUsers();
   }, []);
 
-  const handleCreateOrUpdate = async (values: any) => {
+  const usersById = useMemo(() => {
+    const map = new Map<string, User>();
+    users.forEach((u) => map.set(u.id, u));
+    return map;
+  }, [users]);
+
+  const ownedOwnerIds = useMemo(() => {
+    const set = new Set<string>();
+    rawRestaurants.forEach((r) => {
+      if (r.ownerId) set.add(r.ownerId);
+    });
+    return set;
+  }, [rawRestaurants]);
+
+  // Enrich restaurants with resolved owner display info for table rendering and search
+  const restaurants = useMemo<Restaurant[]>(() => {
+    return rawRestaurants.map((r) => {
+      const owner = usersById.get(r.ownerId);
+      const isDeleted = !isLoadingUsers && Boolean(r.ownerId) && !owner;
+      return {
+        ...r,
+        ownerName: owner ? owner.fullName || owner.username : undefined,
+        ownerEmail: owner?.email,
+        isOwnerDeleted: isDeleted,
+      };
+    });
+  }, [rawRestaurants, usersById, isLoadingUsers]);
+
+  const handleCreateOrUpdate = async (values: RestaurantSubmitPayload) => {
     if (editingRestaurant) {
-      await restaurantService.updateRestaurant(editingRestaurant.id, values);
+      await restaurantService.updateAdminRestaurant(editingRestaurant.id, values);
+      toast.success('Cập nhật thông tin nhà hàng thành công');
     } else {
-      await restaurantService.createRestaurant(values);
+      await restaurantService.createAdminRestaurant(values);
+      toast.success('Tạo nhà hàng mới thành công');
     }
     await fetchRestaurants();
   };
 
-  const handleToggleStatus = async (id: string) => {
-    await restaurantService.toggleStatus(id);
-    await fetchRestaurants();
+  const handleToggleStatus = async (restaurant: Restaurant) => {
+    try {
+      await restaurantService.toggleStatus(restaurant.id, !restaurant.isActive);
+      toast.success(
+        restaurant.isActive ? 'Đã tạm ngưng hoạt động nhà hàng' : 'Đã kích hoạt lại nhà hàng',
+      );
+      await fetchRestaurants();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'Không thể thay đổi trạng thái nhà hàng';
+      toast.error(String(msg));
+    }
   };
 
   const activeCount = restaurants.filter((r) => r.isActive).length;
@@ -52,9 +121,21 @@ export const RestaurantsPage = () => {
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 border border-amber-500/30 flex items-center justify-center shrink-0">
             <Store className="w-4 h-4 text-amber-400" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="font-bold text-slate-100 leading-tight">{row.name}</p>
-            <p className="text-[10px] text-slate-400 font-mono">Owner: {row.ownerId}</p>
+            {row.isOwnerDeleted ? (
+              <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-semibold text-amber-400">
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                Chủ tài khoản đã bị xóa
+              </span>
+            ) : row.ownerName ? (
+              <p className="text-[11px] text-slate-400 truncate">
+                Chủ quán: <span className="text-slate-200 font-medium">{row.ownerName}</span>
+                {row.ownerEmail ? ` (${row.ownerEmail})` : ''}
+              </p>
+            ) : (
+              <p className="text-[10px] text-slate-500 font-mono">Owner: {row.ownerId}</p>
+            )}
           </div>
         </div>
       ),
@@ -92,7 +173,7 @@ export const RestaurantsPage = () => {
           </button>
 
           <button
-            onClick={() => handleToggleStatus(row.id)}
+            onClick={() => handleToggleStatus(row)}
             title={row.isActive ? 'Tạm ngưng hoạt động' : 'Kích hoạt ngay'}
             className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
               row.isActive
@@ -145,10 +226,10 @@ export const RestaurantsPage = () => {
       <DataTable
         data={restaurants}
         columns={columns}
-        searchPlaceholder="Tìm kiếm nhà hàng theo tên, địa chỉ hoặc Owner..."
+        searchPlaceholder="Tìm kiếm nhà hàng theo tên, địa chỉ hoặc chủ sở hữu..."
         filterOptions={[
-          { label: 'Hoạt Động (Active)', value: 'active' },
-          { label: 'Tạm Ngưng (Inactive)', value: 'inactive' },
+          { label: 'Hoạt Động (Active)', value: 'open' },
+          { label: 'Tạm Ngưng (Inactive)', value: 'closed' },
         ]}
         onAddNew={() => {
           setEditingRestaurant(null);
@@ -164,6 +245,9 @@ export const RestaurantsPage = () => {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreateOrUpdate}
         initialData={editingRestaurant}
+        users={users}
+        ownedOwnerIds={ownedOwnerIds}
+        isLoadingUsers={isLoadingUsers}
       />
     </div>
   );

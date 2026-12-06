@@ -13,15 +13,32 @@ export interface User {
   isGoogle?: boolean;
 }
 
+export interface RestaurantRawAddress {
+  line1: string;
+  ward: string;
+  district?: string;
+  city: string;
+  geo?: {
+    type: 'Point';
+    coordinates: [number, number];
+  };
+}
+
 export interface Restaurant {
   id: string;
   ownerId: string;
+  slug?: string;
   name: string;
   description?: string;
   logoUrl?: string;
   address: string;
+  rawAddress?: RestaurantRawAddress;
+  status?: string;
   isActive: boolean;
   createdAt: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  isOwnerDeleted?: boolean;
 }
 
 export type OrderStatus =
