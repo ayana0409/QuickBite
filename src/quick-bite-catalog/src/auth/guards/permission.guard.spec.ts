@@ -90,4 +90,23 @@ describe('Catalog PermissionGuard', () => {
 
     await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
+
+  it('should fail-closed with ForbiddenException when Identity URL env is missing even if token has iss', async () => {
+    delete process.env.IDENTITY_SERVICE_URL;
+    delete process.env.IDENTITY_URL;
+    jest
+      .spyOn(reflector, 'getAllAndOverride')
+      .mockReturnValue(['Catalog.Restaurants.View']);
+
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock as any;
+
+    const context = createMockContext(
+      { sub: 'user-ssrf', perm_overage: true, pver: 'v1', iss: 'https://evil.example' },
+      { authorization: 'Bearer catalog-jwt' },
+    );
+
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
