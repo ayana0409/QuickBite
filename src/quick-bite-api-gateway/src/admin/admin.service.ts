@@ -1,4 +1,11 @@
-import { Injectable, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  ForbiddenException,
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Logger,
+} from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { DynamicConfigService } from '../config/dynamic-config.service';
@@ -797,5 +804,211 @@ export class AdminService {
       totalCount: 0,
       items: [],
     };
+  }
+
+  /**
+   * Validates that a target ownerId belongs to an existing, active user with the Merchant role
+   * and does not already own another restaurant.
+   */
+  private async validateMerchantOwnerEligibility(
+    ownerId: string,
+    authHeader?: string,
+    excludeRestaurantId?: string,
+  ): Promise<void> {
+    const uuidRegex =
+      /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (!ownerId || !uuidRegex.test(ownerId)) {
+      throw new BadRequestException('Owner ID must be a valid UUID.');
+    }
+
+    const identityBaseUrl = await this.configService.getAsync(
+      'IDENTITY_URL',
+      'http://localhost:44391',
+    );
+    const cleanIdentityUrl = identityBaseUrl.replace(/\/$/, '');
+
+    // 1. Verify user exists and is active in Identity Service
+    let userData: any = null;
+    try {
+      const userRes = await firstValueFrom(
+        this.httpService.get(`${cleanIdentityUrl}/api/identity/users/${ownerId}`, {
+          headers: authHeader ? { Authorization: authHeader } : undefined,
+          validateStatus: () => true,
+          timeout: 8000,
+        }),
+      );
+
+      if (userRes.status === 404) {
+        throw new BadRequestException('Selected owner user does not exist.');
+      }
+      if (userRes.status < 200 || userRes.status >= 300) {
+        throw new BadRequestException(
+          `Failed to verify owner account in Identity Service (HTTP ${userRes.status}).`,
+        );
+      }
+      userData = userRes.data;
+    } catch (err: any) {
+      if (err instanceof HttpException) throw err;
+      this.logger.error(`Failed to verify user ${ownerId} in Identity: ${err.message}`);
+      throw new BadRequestException('Unable to verify owner account with Identity Service.');
+    }
+
+    const isActive = userData?.isActive !== false && userData?.isLockedOut !== true;
+    if (!isActive) {
+      throw new BadRequestException('Selected merchant account is inactive or locked.');
+    }
+
+    // 2. Verify user has the Merchant role
+    let hasMerchantRole = false;
+    try {
+      const rolesRes = await firstValueFrom(
+        this.httpService.get(`${cleanIdentityUrl}/api/identity/users/${ownerId}/roles`, {
+          headers: authHeader ? { Authorization: authHeader } : undefined,
+          validateStatus: () => true,
+          timeout: 8000,
+        }),
+      );
+
+      if (rolesRes.status >= 200 && rolesRes.status < 300) {
+        const roleItems =
+          rolesRes.data?.items || (Array.isArray(rolesRes.data) ? rolesRes.data : []);
+        const roleNames: string[] = roleItems
+          .map((r: any) => (typeof r === 'string' ? r : r.name))
+          .filter(Boolean)
+          .map((r: string) => r.toLowerCase().trim());
+
+        hasMerchantRole = roleNames.includes('merchant') || roleNames.includes('seller');
+      }
+    } catch (err: any) {
+      this.logger.error(`Failed to verify roles for user ${ownerId}: ${err.message}`);
+      throw new BadRequestException('Unable to verify owner roles with Identity Service.');
+    }
+
+    if (!hasMerchantRole) {
+      throw new BadRequestException('Selected user does not have the Merchant role.');
+    }
+
+    // 3. Verify merchant does not already own another restaurant in Catalog Service
+    const catalogBaseUrl = await this.configService.getAsync(
+      'CATALOG_URL',
+      'http://localhost:3000',
+    );
+    const cleanCatalogUrl = catalogBaseUrl.replace(/\/$/, '');
+
+    try {
+      const ownerRestRes = await firstValueFrom(
+        this.httpService.get(`${cleanCatalogUrl}/restaurants/owner/${ownerId}`, {
+          headers: authHeader ? { Authorization: authHeader } : undefined,
+          validateStatus: () => true,
+          timeout: 8000,
+        }),
+      );
+
+      if (ownerRestRes.status >= 200 && ownerRestRes.status < 300) {
+        const existingRestaurant = ownerRestRes.data?.data ?? ownerRestRes.data;
+        if (
+          existingRestaurant &&
+          existingRestaurant.id &&
+          existingRestaurant.id !== excludeRestaurantId
+        ) {
+          throw new ConflictException('Selected merchant already owns another restaurant.');
+        }
+      }
+    } catch (err: any) {
+      if (err instanceof HttpException) throw err;
+      this.logger.warn(`Could not pre-check existing restaurant for owner ${ownerId}: ${err.message}`);
+    }
+  }
+
+  /**
+   * Creates a restaurant via Catalog Service after validating merchant owner eligibility.
+   */
+  async createAdminRestaurant(body: any, authHeader?: string): Promise<any> {
+    if (!body?.ownerId) {
+      throw new BadRequestException('Owner ID is required to create a restaurant.');
+    }
+
+    await this.validateMerchantOwnerEligibility(body.ownerId, authHeader);
+
+    const catalogBaseUrl = await this.configService.getAsync(
+      'CATALOG_URL',
+      'http://localhost:3000',
+    );
+    const cleanCatalogUrl = catalogBaseUrl.replace(/\/$/, '');
+
+    const res = await firstValueFrom(
+      this.httpService.post(`${cleanCatalogUrl}/restaurants`, body, {
+        headers: authHeader ? { Authorization: authHeader } : undefined,
+        validateStatus: () => true,
+        timeout: 10000,
+      }),
+    );
+
+    if (res.status < 200 || res.status >= 300) {
+      const errorMessage =
+        res.data?.message || res.data?.error?.message || 'Failed to create restaurant.';
+      throw new HttpException(errorMessage, res.status);
+    }
+
+    return res.data;
+  }
+
+  /**
+   * Updates a restaurant via Catalog Service.
+   * Only validates new owner eligibility when ownerId is provided and actually changed.
+   */
+  async updateAdminRestaurant(id: string, body: any, authHeader?: string): Promise<any> {
+    const catalogBaseUrl = await this.configService.getAsync(
+      'CATALOG_URL',
+      'http://localhost:3000',
+    );
+    const cleanCatalogUrl = catalogBaseUrl.replace(/\/$/, '');
+
+    const payload: any = { ...body };
+
+    // Remove blank ownerId so admins can edit other fields when the previous owner was deleted
+    if (typeof payload.ownerId === 'string' && !payload.ownerId.trim()) {
+      delete payload.ownerId;
+    }
+
+    if (payload.ownerId) {
+      // Check current restaurant owner to avoid blocking edits that keep the same ownerId
+      let currentOwnerId: string | undefined;
+      try {
+        const currentRes = await firstValueFrom(
+          this.httpService.get(`${cleanCatalogUrl}/restaurants/${id}`, {
+            headers: authHeader ? { Authorization: authHeader } : undefined,
+            validateStatus: () => true,
+            timeout: 8000,
+          }),
+        );
+        if (currentRes.status >= 200 && currentRes.status < 300) {
+          const currentRestaurant = currentRes.data?.data ?? currentRes.data;
+          currentOwnerId = currentRestaurant?.ownerId;
+        }
+      } catch (err: any) {
+        this.logger.warn(`Failed to fetch current restaurant ${id} before update: ${err.message}`);
+      }
+
+      if (payload.ownerId !== currentOwnerId) {
+        await this.validateMerchantOwnerEligibility(payload.ownerId, authHeader, id);
+      }
+    }
+
+    const res = await firstValueFrom(
+      this.httpService.patch(`${cleanCatalogUrl}/restaurants/${id}`, payload, {
+        headers: authHeader ? { Authorization: authHeader } : undefined,
+        validateStatus: () => true,
+        timeout: 10000,
+      }),
+    );
+
+    if (res.status < 200 || res.status >= 300) {
+      const errorMessage =
+        res.data?.message || res.data?.error?.message || 'Failed to update restaurant.';
+      throw new HttpException(errorMessage, res.status);
+    }
+
+    return res.data;
   }
 }

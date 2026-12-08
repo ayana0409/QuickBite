@@ -153,11 +153,14 @@
 **Request Body** *(tất cả optional)*:
 ```json
 {
+  "ownerId": "uuid-or-abp-guid",
   "name": "Tên mới",
   "slug": "slug-moi",
+  "status": "open",
   "address": { "line1": "...", "ward": "...", "district": "...", "city": "...", "geo": { "type": "Point", "coordinates": [...] } }
 }
 ```
+> *Lưu ý: `ownerId` chấp nhận cả UUID chuẩn RFC 4122 lẫn ABP Sequential GUID (`8-4-4-4-12` hex). Nếu thay đổi `ownerId` sang Merchant đã sở hữu nhà hàng khác, hệ thống trả `409 Conflict` (quy tắc 1 Merchant chỉ sở hữu tối đa 1 nhà hàng). Khi cập nhật `address`, nếu bỏ qua `geo` sẽ giữ nguyên tọa độ cũ.*
 
 **Response** `200`: Object Restaurant đầy đủ sau khi cập nhật.
 
@@ -1880,6 +1883,41 @@ scope=openid profile email roles offline_access Identity
   }
 }
 ```
+
+---
+
+### 📁 Admin Restaurant Management BFF API — `/api/admin/restaurants`
+
+#### `POST /api/admin/restaurants`
+*Tạo nhà hàng mới từ Admin Portal với kiểm tra quyền sở hữu Merchant liên dịch vụ (Identity + Catalog).*
+
+**Auth:** JWT Bearer Token (Yêu cầu Admin Portal role: `admin`, `sub-admin`, `manager`)
+
+**Quy tắc Validate (BFF + Catalog):**
+- `ownerId` bắt buộc đúng định dạng UUID / ABP Sequential GUID.
+- Tài khoản `ownerId` phải tồn tại và đang hoạt động (`isActive = true`, không bị khóa) tại Identity Service.
+- Tài khoản phải có role `Merchant` (chấp nhận tài khoản kiêm nhiều role như `Admin` + `Merchant`).
+- Merchant đó chưa sở hữu nhà hàng nào khác tại Catalog Service (`409 Conflict` nếu đã có quán).
+
+**Request Body:** Giống `POST /restaurants` của Catalog Service.
+
+**Response** `201`: Object `Restaurant` vừa tạo.
+
+---
+
+#### `PATCH /api/admin/restaurants/:id`
+*Cập nhật thông tin nhà hàng hoặc chuyển nhượng chủ sở hữu từ Admin Portal.*
+
+**Auth:** JWT Bearer Token (Yêu cầu Admin Portal role: `admin`, `sub-admin`, `manager`)
+**Params:** `id: UUID v4`
+
+**Quy tắc xử lý `ownerId`:**
+- Nếu không truyền `ownerId` hoặc để trống (trường hợp tài khoản chủ cũ đã bị xóa và Admin chỉ muốn sửa tên/địa chỉ/trạng thái): BFF tự loại bỏ `ownerId` khỏi payload để giữ nguyên giá trị cũ và lưu các trường khác bình thường.
+- Nếu `ownerId` thay đổi so với chủ hiện tại: BFF thực hiện đầy đủ 4 bước kiểm tra (UUID hợp lệ, tài khoản tồn tại & đang hoạt động, có role `Merchant`, và chưa sở hữu nhà hàng nào khác) trước khi forward sang Catalog Service.
+
+**Request Body:** Giống `PATCH /restaurants/:id` của Catalog Service (`name`, `ownerId`, `address`, `status`: `'open' | 'closed'`).
+
+**Response** `200`: Object `Restaurant` sau khi cập nhật.
 
 
 ---

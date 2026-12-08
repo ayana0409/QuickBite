@@ -38,6 +38,20 @@ export class RestaurantService {
       );
     }
 
+    // Enforce one-restaurant-per-merchant rule
+    const existedOwnerRestaurant =
+      await this.restaurantRepository.findOne({
+        where: {
+          ownerId: createRestaurantDto.ownerId,
+        },
+      });
+
+    if (existedOwnerRestaurant) {
+      throw new ConflictException(
+        'This merchant already owns a restaurant.',
+      );
+    }
+
     const coords = createRestaurantDto.address.geo.coordinates;
     const restaurant = this.restaurantRepository.create({
       ownerId: createRestaurantDto.ownerId,
@@ -189,16 +203,57 @@ export class RestaurantService {
           },
         });
 
-      if (existedRestaurant) {
+      if (existedRestaurant && existedRestaurant.id !== restaurant.id) {
         throw new ConflictException(
           'Restaurant slug already exists.',
         );
       }
     }
 
+    // Enforce one-restaurant-per-merchant rule when transferring ownership
+    if (
+      updateRestaurantDto.ownerId &&
+      updateRestaurantDto.ownerId !== restaurant.ownerId
+    ) {
+      const existedOwnerRestaurant =
+        await this.restaurantRepository.findOne({
+          where: {
+            ownerId: updateRestaurantDto.ownerId,
+          },
+        });
+
+      if (existedOwnerRestaurant && existedOwnerRestaurant.id !== restaurant.id) {
+        throw new ConflictException(
+          'This merchant already owns another restaurant.',
+        );
+      }
+    }
+
+    // Merge address fields while preserving existing geo coordinates if omitted
+    const updatePayload: any = { ...updateRestaurantDto };
+    if (updatePayload.address) {
+      const geoData = updatePayload.address.geo
+        ? {
+            type: 'Point' as const,
+            coordinates: updatePayload.address.geo.coordinates,
+          }
+        : restaurant.address?.geo ?? {
+            type: 'Point' as const,
+            coordinates: [106.660172, 10.762622] as [number, number],
+          };
+
+      restaurant.address = {
+        ...restaurant.address,
+        ...updatePayload.address,
+        geo: geoData,
+      };
+      restaurant.location = geoData;
+      delete updatePayload.address;
+    }
+
     Object.assign(
       restaurant,
-      updateRestaurantDto,
+      updatePayload,
     );
 
     return await this.restaurantRepository.save(
