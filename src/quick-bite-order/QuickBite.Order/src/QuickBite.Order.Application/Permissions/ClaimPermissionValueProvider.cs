@@ -9,12 +9,11 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Volo.Abp.Authorization.Permissions;
-using Volo.Abp.Security.Claims;
 
 namespace QuickBite.Order.Permissions;
 
 /// <summary>
-/// Resolves Order permissions from JWT claims or falls back to Identity's
+/// Resolves Order permissions from validated JWT claims or falls back to Identity's
 /// /api/auth/my-permissions endpoint when perm_overage is enabled.
 /// </summary>
 public class ClaimPermissionValueProvider : PermissionValueProvider
@@ -54,13 +53,7 @@ public class ClaimPermissionValueProvider : PermissionValueProvider
             return PermissionGrantResult.Undefined;
         }
 
-        // 1. If user is in Admin role, automatically grant permission
-        if (IsAdminPrincipal(principal))
-        {
-            return PermissionGrantResult.Granted;
-        }
-
-        // 2. Resolve permissions from inline claims or overage endpoint
+        // Enforce permission-based checks strictly without raw role bypasses
         var grantedList = await ResolveGrantedPermissionsAsync(principal);
         if (grantedList.Contains(context.Permission.Name))
         {
@@ -84,14 +77,11 @@ public class ClaimPermissionValueProvider : PermissionValueProvider
             return result;
         }
 
-        var isAdmin = IsAdminPrincipal(principal);
-        var grantedList = isAdmin
-            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            : await ResolveGrantedPermissionsAsync(principal);
+        var grantedList = await ResolveGrantedPermissionsAsync(principal);
 
         foreach (var permission in context.Permissions)
         {
-            if (isAdmin || grantedList.Contains(permission.Name))
+            if (grantedList.Contains(permission.Name))
             {
                 result.Result.Add(permission.Name, PermissionGrantResult.Granted);
             }
@@ -102,15 +92,6 @@ public class ClaimPermissionValueProvider : PermissionValueProvider
         }
 
         return result;
-    }
-
-    private static bool IsAdminPrincipal(ClaimsPrincipal principal)
-    {
-        return principal.IsInRole("Admin")
-            || principal.IsInRole("admin")
-            || principal.HasClaim(c =>
-                (c.Type == ClaimTypes.Role || c.Type == "role" || c.Type == "roles" || c.Type == AbpClaimTypes.Role)
-                && string.Equals(c.Value, "Admin", StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<HashSet<string>> ResolveGrantedPermissionsAsync(ClaimsPrincipal principal)
@@ -173,13 +154,19 @@ public class ClaimPermissionValueProvider : PermissionValueProvider
             return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
+        // Fail-closed: never fall back to untrusted token iss claim for outbound calls
         var identityBaseUrl = (
             _configuration["Identity:Url"]
             ?? _configuration["AuthServer:Authority"]
             ?? Environment.GetEnvironmentVariable("IDENTITY_URL")
-            ?? principal.FindFirst("iss")?.Value
-            ?? "http://localhost:44391"
-        ).TrimEnd('/');
+        )?.TrimEnd('/');
+
+        if (string.IsNullOrWhiteSpace(identityBaseUrl))
+        {
+            _logger.LogError(
+                "Identity URL is not configured (Identity:Url / AuthServer:Authority / IDENTITY_URL); denying overage permissions.");
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
 
         try
         {

@@ -1,4 +1,5 @@
 using Confluent.Kafka;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using QuickBite.Order.Domain;
 using QuickBite.Order.EntityFrameworkCore;
@@ -17,6 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Volo.Abp;
 using Volo.Abp.AspNetCore.Authentication.JwtBearer;
@@ -144,20 +147,66 @@ public class OrderHttpApiHostModule : AbpModule
 
     private void ConfigureAuthentication(ServiceConfigurationContext context, IConfiguration configuration)
     {
-        context.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme)
+        var hostingEnvironment = context.Services.GetHostingEnvironment();
+        var authorityRaw = configuration["AuthServer:Authority"]
+            ?? configuration["Identity:Url"]
+            ?? Environment.GetEnvironmentVariable("IDENTITY_URL");
+
+        if (string.IsNullOrWhiteSpace(authorityRaw))
+        {
+            throw new InvalidOperationException(
+                "Identity Authority URL must be configured via AuthServer:Authority, Identity:Url, or IDENTITY_URL.");
+        }
+
+        var authority = authorityRaw.TrimEnd('/') + "/";
+        var allowedClientIds = (configuration["AuthServer:AllowedClientIds"]
+            ?? Environment.GetEnvironmentVariable("ALLOWED_CLIENT_IDS")
+            ?? "QuickBite_Portal,quickbite_web,quickbite_swagger")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        context.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddAbpJwtBearer(options =>
             {
-                options.RequireHttpsMetadata = false;
+                options.Authority = authority;
+                options.RequireHttpsMetadata = !hostingEnvironment.IsDevelopment();
                 options.SaveToken = true;
-                options.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+
+                if (hostingEnvironment.IsDevelopment())
                 {
-                    ValidateIssuerSigningKey = false,
-                    ValidateIssuer = false,
-                    ValidateAudience = false,
-                    ValidateLifetime = false,
-                    RequireSignedTokens = false,
-                    RequireExpirationTime = false,
-                    SignatureValidator = (token, _) => new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(token),
+                    // Allow self-signed HTTPS certificates for local Identity Server backchannel JWKS fetch
+                    options.BackchannelHttpHandler = new HttpClientHandler
+                    {
+                        ServerCertificateCustomValidationCallback =
+                            HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+                    };
+                }
+
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuerSigningKey = true,
+                    RequireSignedTokens = true,
+                    ValidateIssuer = true,
+                    ValidIssuers = new[] { authority, authority.TrimEnd('/') },
+                    ValidateAudience = false, // Isolated via AllowedClientIds check in OnTokenValidated
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromMinutes(1),
+                };
+
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = ctx =>
+                    {
+                        var clientId = ctx.Principal?.FindFirst("azp")?.Value
+                            ?? ctx.Principal?.FindFirst("client_id")?.Value;
+
+                        if (string.IsNullOrWhiteSpace(clientId) || !allowedClientIds.Contains(clientId))
+                        {
+                            ctx.Fail("Token client_id is not allowed for Order Service.");
+                        }
+
+                        return Task.CompletedTask;
+                    }
                 };
             });
 
