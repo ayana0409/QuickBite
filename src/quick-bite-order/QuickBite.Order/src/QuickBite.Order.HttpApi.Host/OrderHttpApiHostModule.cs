@@ -159,6 +159,18 @@ public class OrderHttpApiHostModule : AbpModule
         }
 
         var authority = authorityRaw.TrimEnd('/') + "/";
+        var metadataAddress = configuration["AuthServer:MetadataAddress"];
+        var validIssuersRaw = configuration["AuthServer:ValidIssuers"]
+            ?? Environment.GetEnvironmentVariable("JWT_ISSUER");
+        var validIssuers = string.IsNullOrWhiteSpace(validIssuersRaw)
+            ? new[] { authority, authority.TrimEnd('/') }
+            : validIssuersRaw
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(u => u.TrimEnd('/'))
+                .SelectMany(u => new[] { u, u + "/" })
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
         var allowedClientIds = (configuration["AuthServer:AllowedClientIds"]
             ?? Environment.GetEnvironmentVariable("ALLOWED_CLIENT_IDS")
             ?? "QuickBite_Portal,quickbite_web,quickbite_swagger")
@@ -169,6 +181,10 @@ public class OrderHttpApiHostModule : AbpModule
             .AddAbpJwtBearer(options =>
             {
                 options.Authority = authority;
+                if (!string.IsNullOrWhiteSpace(metadataAddress))
+                {
+                    options.MetadataAddress = metadataAddress;
+                }
                 options.RequireHttpsMetadata = !hostingEnvironment.IsDevelopment();
                 options.SaveToken = true;
 
@@ -187,7 +203,7 @@ public class OrderHttpApiHostModule : AbpModule
                     ValidateIssuerSigningKey = true,
                     RequireSignedTokens = true,
                     ValidateIssuer = true,
-                    ValidIssuers = new[] { authority, authority.TrimEnd('/') },
+                    ValidIssuers = validIssuers,
                     ValidateAudience = false, // Isolated via AllowedClientIds check in OnTokenValidated
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.FromMinutes(1),

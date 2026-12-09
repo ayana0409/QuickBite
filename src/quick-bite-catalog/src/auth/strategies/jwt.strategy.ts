@@ -28,11 +28,25 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       process.env.JWKS_URI ||
       `${identityUrl}/.well-known/jwks`;
 
+    const jwtIssuerRaw =
+      configService?.get<string>('JWT_ISSUER') ||
+      process.env.JWT_ISSUER ||
+      identityUrl;
+    const validIssuers = Array.from(
+      new Set(
+        jwtIssuerRaw
+          .split(',')
+          .map((u) => u.trim().replace(/\/$/, ''))
+          .filter(Boolean)
+          .flatMap((u) => [u, `${u}/`]),
+      ),
+    );
+
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       algorithms: ['RS256'],
-      issuer: [identityUrl, `${identityUrl}/`],
+      issuer: validIssuers,
       secretOrKeyProvider: passportJwtSecret({
         cache: true,
         rateLimit: true,

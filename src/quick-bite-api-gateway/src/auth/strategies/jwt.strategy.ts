@@ -18,12 +18,22 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       process.env.IDENTITY_URL || 'http://localhost:44391'
     ).replace(/\/$/, '');
     const jwksUri = process.env.JWKS_URI || `${identityUrl}/.well-known/jwks`;
+    const jwtIssuerRaw = process.env.JWT_ISSUER || identityUrl;
+    const validIssuers = Array.from(
+      new Set(
+        jwtIssuerRaw
+          .split(',')
+          .map((u) => u.trim().replace(/\/$/, ''))
+          .filter(Boolean)
+          .flatMap((u) => [u, `${u}/`]),
+      ),
+    );
 
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       algorithms: ['RS256'],
-      issuer: [identityUrl, `${identityUrl}/`],
+      issuer: validIssuers,
       secretOrKeyProvider: passportJwtSecret({
         cache: true,
         rateLimit: true,
