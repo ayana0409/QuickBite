@@ -185,7 +185,9 @@ public class OrderHttpApiHostModule : AbpModule
                 {
                     options.MetadataAddress = metadataAddress;
                 }
-                options.RequireHttpsMetadata = !hostingEnvironment.IsDevelopment();
+                options.RequireHttpsMetadata =
+                    configuration.GetValue<bool?>("AuthServer:RequireHttpsMetadata")
+                    ?? !hostingEnvironment.IsDevelopment();
                 options.SaveToken = true;
 
                 if (hostingEnvironment.IsDevelopment())
