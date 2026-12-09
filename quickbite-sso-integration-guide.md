@@ -664,20 +664,29 @@ npm install passport passport-jwt jwks-rsa @nestjs/passport
 
 Cấu hình Strategy `jwt.strategy.ts`:
 ```typescript
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { passportJwtSecret } from 'jwks-rsa';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
+  private readonly allowedClientIds = new Set(
+    (process.env.ALLOWED_CLIENT_IDS || 'QuickBite_Portal,quickbite_web,quickbite_swagger')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
   constructor() {
-    const identityUrl = process.env.IDENTITY_URL || 'https://quick-bite-identity.onrender.com';
-    const jwksUri = `${identityUrl.replace(/\/$/, '')}/.well-known/jwks`;
+    const identityUrl = (process.env.IDENTITY_URL || 'https://quick-bite-identity.onrender.com').replace(/\/$/, '');
+    const jwksUri = `${identityUrl}/.well-known/jwks`;
 
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
+      algorithms: ['RS256'],
+      issuer: [identityUrl, `${identityUrl}/`],
       secretOrKeyProvider: passportJwtSecret({
         cache: true,
         rateLimit: true,
@@ -688,6 +697,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   validate(payload: any) {
+    const clientId = String(payload?.azp ?? payload?.client_id ?? '').trim().toLowerCase();
+    if (!clientId || !this.allowedClientIds.has(clientId)) {
+      throw new UnauthorizedException('Token client_id is not allowed');
+    }
     // Trả về payload được gắn trực tiếp vào req.user
     return payload;
   }
@@ -699,16 +712,38 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 ### 6.2. .NET Core / C# (`Program.cs`)
 
 ```csharp
+var authority = "https://quick-bite-identity.onrender.com/";
+var allowedClientIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+{
+    "QuickBite_Portal", "quickbite_web", "quickbite_swagger"
+};
+
 builder.Services.AddAuthentication("Bearer")
     .AddJwtBearer("Bearer", options =>
     {
-        options.Authority = "https://quick-bite-identity.onrender.com";
+        options.Authority = authority;
         options.RequireHttpsMetadata = true;
         options.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
         {
-            ValidateAudience = false,
+            ValidateIssuerSigningKey = true,
+            RequireSignedTokens = true,
+            ValidateAudience = false, // Isolated via allowedClientIds check below
             ValidateIssuer = true,
-            ValidIssuer = "https://quick-bite-identity.onrender.com"
+            ValidIssuers = new[] { authority, authority.TrimEnd('/') },
+            ValidateLifetime = true
+        };
+        options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+        {
+            OnTokenValidated = ctx =>
+            {
+                var clientId = ctx.Principal?.FindFirst("azp")?.Value
+                    ?? ctx.Principal?.FindFirst("client_id")?.Value;
+                if (string.IsNullOrWhiteSpace(clientId) || !allowedClientIds.Contains(clientId))
+                {
+                    ctx.Fail("Token client_id is not allowed.");
+                }
+                return Task.CompletedTask;
+            }
         };
     });
 

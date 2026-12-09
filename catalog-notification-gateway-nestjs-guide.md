@@ -272,16 +272,20 @@ passport.use(
       jwksUri: `${identityUrl}/.well-known/jwks`,
     }),
     jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+    ignoreExpiration: false,
     algorithms: ['RS256'],
+    issuer: [identityUrl, `${identityUrl}/`],
   })
 );
+// Trong validate(payload): bắt buộc kiểm tra client_id / azp thuộc ALLOWED_CLIENT_IDS
 ```
 
 ### 5.1. Phân quyền & Overage Fallback (`PermissionGuard`)
-* **Inline Mode ($\le 40$ quyền)**: `PermissionGuard` đọc trực tiếp mảng/JSON string từ `user.permissions`.
+* **Cô lập Client (`ALLOWED_CLIENT_IDS`)**: `JwtStrategy` chỉ chấp nhận token có `client_id`/`azp` thuộc `ALLOWED_CLIENT_IDS` (mặc định `QuickBite_Portal,quickbite_web,quickbite_swagger`), chặn token từ các dự án khác (`QuickTest`, `MiAcLocal`).
+* **Inline Mode ($\le 40$ quyền)**: `PermissionGuard` đọc trực tiếp mảng/JSON string từ `user.permissions` (không trộn `role` vào `permissions`).
 * **Overage Mode (`perm_overage === true`)**:
-  * **API Gateway**: Tự động gọi `GET ${IDENTITY_URL}/api/auth/my-permissions` và cache theo key `auth:perms:{sub}:{pver}` trên Redis (`RedisCacheService`, fallback in-memory `Map`, TTL 5 phút) kèm in-flight request coalescing.
-  * **Catalog Service**: Tự động gọi `GET ${IDENTITY_SERVICE_URL}/api/auth/my-permissions?group=Catalog` và cache theo key `catalog:perms:{sub}:{pver}` (in-memory `Map`, TTL 5 phút) kèm in-flight request coalescing.
+  * **API Gateway**: Bắt buộc dùng `IDENTITY_URL` (fail-closed nếu thiếu, không fallback `user.iss`) gọi `GET ${IDENTITY_URL}/api/auth/my-permissions` và cache theo key `auth:perms:{sub}:{pver}` trên Redis (`RedisCacheService`, fallback in-memory `Map`, TTL 5 phút) kèm in-flight request coalescing.
+  * **Catalog Service**: Bắt buộc dùng `IDENTITY_SERVICE_URL` / `IDENTITY_URL` (fail-closed nếu thiếu) gọi `GET ${IDENTITY_SERVICE_URL}/api/auth/my-permissions?group=Catalog` và cache theo key `catalog:perms:{sub}:{pver}` (in-memory `Map`, TTL 5 phút) kèm in-flight request coalescing.
 
 ---
 
