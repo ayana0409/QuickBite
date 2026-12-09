@@ -81,8 +81,9 @@ export class PermissionGuard implements CanActivate {
   ): Promise<string[]> {
     const isOverage = user?.perm_overage === true || user?.perm_overage === 'true';
     if (!isOverage) {
+      // Do not mix raw role claims into fine-grained permissions
       return this.parsePermissionsClaim(
-        user.permissions ?? user.permission ?? user.role ?? user.roles ?? [],
+        user.permissions ?? user.permission ?? [],
       );
     }
 
@@ -107,7 +108,6 @@ export class PermissionGuard implements CanActivate {
     const fetchPromise = this.fetchAndCachePermissions(
       cacheKey,
       authHeader,
-      user?.iss,
     ).finally(() => this.inFlightFetches.delete(cacheKey));
 
     this.inFlightFetches.set(cacheKey, fetchPromise);
@@ -140,13 +140,16 @@ export class PermissionGuard implements CanActivate {
   private async fetchAndCachePermissions(
     cacheKey: string,
     authHeader: string,
-    issuer?: string,
   ): Promise<string[]> {
-    const identityUrl = (
-      process.env.IDENTITY_URL ||
-      issuer ||
-      'http://localhost:44391'
-    ).replace(/\/$/, '');
+    // Fail-closed: never fall back to untrusted token iss claim
+    const rawIdentityUrl = process.env.IDENTITY_URL;
+    if (!rawIdentityUrl) {
+      throw new ForbiddenException(
+        'IDENTITY_URL is not configured for overage permission resolution',
+      );
+    }
+
+    const identityUrl = rawIdentityUrl.replace(/\/$/, '');
 
     const response = await fetch(`${identityUrl}/api/auth/my-permissions`, {
       headers: { Authorization: authHeader },

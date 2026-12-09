@@ -57,8 +57,6 @@ export class AdminService {
       user?.roles ||
       user?.['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ||
       user?.['role'] ||
-      user?.permissions ||
-      user?.permission ||
       [];
 
     let rolesList: string[] = [];
