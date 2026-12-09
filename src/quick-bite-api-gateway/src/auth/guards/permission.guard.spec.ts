@@ -128,4 +128,21 @@ describe('PermissionGuard', () => {
 
     await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
+
+  it('should fail-closed with ForbiddenException when IDENTITY_URL is missing even if token has iss', async () => {
+    delete process.env.IDENTITY_URL;
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['Gateway.Config.View']);
+
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock as any;
+
+    const context = createMockContext(
+      undefined,
+      { sub: 'user-ssrf', perm_overage: true, pver: 'v1', iss: 'https://evil.example' },
+      { authorization: 'Bearer test-jwt' },
+    );
+
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

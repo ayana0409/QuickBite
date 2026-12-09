@@ -103,7 +103,9 @@ src/
 * Đóng vai trò **Saga Orchestrator State Machine** điều phối luồng giao dịch phân tán qua Kafka.
 * Duy trì bản sao cục bộ (`FoodItem` Replica) từ Catalog Service để tính toán giá kèm Toppings/Variants tức thì.
 * Đảm bảo an toàn giao dịch với **Transactional Outbox** và **Idempotent Inbox**.
-* **Phân quyền (`ClaimPermissionValueProvider`)**: Hỗ trợ cả inline `permissions` claim lẫn fallback gọi `GET /api/auth/my-permissions?group=Order` khi `perm_overage == true`, kèm cache cục bộ `IMemoryCache` (`order:perms:{sub}:{pver}`, TTL 5 phút).
+* **Xác thực & Phân quyền (`OrderHttpApiHostModule` & `ClaimPermissionValueProvider`)**:
+  * **JWT Verification**: Bật kiểm tra chặt chữ ký **RS256 qua JWKS** (`AuthServer:Authority`), `ValidateLifetime = true`, `ValidIssuers`, và kiểm tra `client_id` / `azp` thuộc `AuthServer:AllowedClientIds` (`QuickBite_Portal`, `quickbite_web`, `quickbite_swagger`) trong `OnTokenValidated`.
+  * **Permission Evaluation**: Phân quyền thuần theo `permissions` (không đặc cách `Admin` role), hỗ trợ cả inline `permissions` claim lẫn fallback gọi `GET {IdentityUrl}/api/auth/my-permissions?group=Order` khi `perm_overage == true`, kèm cache cục bộ `IMemoryCache` (`order:perms:{sub}:{pver}`, TTL 5 phút). Bắt buộc cấu hình cứng `Identity:Url` / `AuthServer:Authority` / `IDENTITY_URL` (không fallback theo claim `iss` trong JWT).
 
 ### 3.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |

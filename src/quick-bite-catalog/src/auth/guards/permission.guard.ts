@@ -99,7 +99,6 @@ export class PermissionGuard implements CanActivate {
     const fetchPromise = this.fetchAndCachePermissions(
       cacheKey,
       authHeader,
-      user?.iss,
     ).finally(() => this.inFlightFetches.delete(cacheKey));
 
     this.inFlightFetches.set(cacheKey, fetchPromise);
@@ -109,14 +108,17 @@ export class PermissionGuard implements CanActivate {
   private async fetchAndCachePermissions(
     cacheKey: string,
     authHeader: string,
-    issuer?: string,
   ): Promise<string[]> {
-    const identityUrl = (
-      process.env.IDENTITY_SERVICE_URL ||
-      process.env.IDENTITY_URL ||
-      issuer ||
-      'http://localhost:44391'
-    ).replace(/\/$/, '');
+    // Fail-closed: never fall back to untrusted token iss claim
+    const rawIdentityUrl =
+      process.env.IDENTITY_SERVICE_URL || process.env.IDENTITY_URL;
+    if (!rawIdentityUrl) {
+      throw new ForbiddenException(
+        'Identity service URL is not configured for overage permission resolution',
+      );
+    }
+
+    const identityUrl = rawIdentityUrl.replace(/\/$/, '');
 
     const response = await fetch(
       `${identityUrl}/api/auth/my-permissions?group=Catalog`,
