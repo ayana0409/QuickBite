@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using QuickBite.Identity.Wallets;
 
 namespace QuickBite.Identity.MyProfile;
