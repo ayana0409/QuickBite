@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using QuickBite.Identity.MyProfile;
+using QuickBite.Identity.Wallets;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Identity;
@@ -18,10 +19,14 @@ namespace QuickBite.Identity.MyProfile;
 public class MyProfileAppService : ApplicationService, IMyProfileAppService
 {
     private readonly IdentityUserManager _userManager;
+    private readonly IUserWalletRepository _walletRepository;
 
-    public MyProfileAppService(IdentityUserManager userManager)
+    public MyProfileAppService(
+        IdentityUserManager userManager,
+        IUserWalletRepository walletRepository)
     {
         _userManager = userManager;
+        _walletRepository = walletRepository;
     }
 
     /// <summary>
@@ -36,6 +41,8 @@ public class MyProfileAppService : ApplicationService, IMyProfileAppService
             throw new UserFriendlyException("User profile not found.");
         }
 
+        var wallet = await _walletRepository.FindByUserIdAsync(user.Id);
+
         return new MyProfileDto
         {
             Id = user.Id,
@@ -45,7 +52,10 @@ public class MyProfileAppService : ApplicationService, IMyProfileAppService
             Surname = user.Surname,
             PhoneNumber = user.PhoneNumber,
             PhoneNumberConfirmed = user.PhoneNumberConfirmed,
-            EmailConfirmed = user.EmailConfirmed
+            EmailConfirmed = user.EmailConfirmed,
+            CreditBalance = wallet?.CreditBalance ?? 0m,
+            PointBalance = wallet?.PointBalance ?? 0L,
+            WalletStatus = wallet?.Status ?? WalletStatus.Active
         };
     }
 
@@ -91,6 +101,8 @@ public class MyProfileAppService : ApplicationService, IMyProfileAppService
             throw new UserFriendlyException(string.IsNullOrWhiteSpace(errorMsg) ? "Failed to update user profile." : errorMsg);
         }
 
+        var wallet = await _walletRepository.FindByUserIdAsync(user.Id);
+
         return new MyProfileDto
         {
             Id = user.Id,
@@ -100,7 +112,10 @@ public class MyProfileAppService : ApplicationService, IMyProfileAppService
             Surname = user.Surname,
             PhoneNumber = user.PhoneNumber,
             PhoneNumberConfirmed = user.PhoneNumberConfirmed,
-            EmailConfirmed = user.EmailConfirmed
+            EmailConfirmed = user.EmailConfirmed,
+            CreditBalance = wallet?.CreditBalance ?? 0m,
+            PointBalance = wallet?.PointBalance ?? 0L,
+            WalletStatus = wallet?.Status ?? WalletStatus.Active
         };
     }
 
