@@ -31,6 +31,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using Volo.Abp;
 using Volo.Abp.Account.Web;
+using Volo.Abp.AspNetCore.ExceptionHandling;
 using Volo.Abp.AspNetCore.Mvc;
 using Volo.Abp.AspNetCore.Mvc.Libs;
 using Volo.Abp.AspNetCore.Mvc.Localization;
@@ -301,6 +302,27 @@ public class IdentityWebModule : AbpModule
         });
 
         context.Services.AddMapperlyObjectMapper<IdentityWebModule>();
+
+        Configure<AbpExceptionHttpStatusCodeOptions>(options =>
+        {
+            options.Map(IdentityDomainErrorCodes.WalletUserNotFound, System.Net.HttpStatusCode.NotFound);
+            options.Map(IdentityDomainErrorCodes.OriginalTransactionNotFound, System.Net.HttpStatusCode.NotFound);
+            options.Map(IdentityDomainErrorCodes.WalletUserInactive, System.Net.HttpStatusCode.Forbidden);
+            options.Map(IdentityDomainErrorCodes.WalletFrozen, System.Net.HttpStatusCode.Forbidden);
+            options.Map(IdentityDomainErrorCodes.MissingWalletScope, System.Net.HttpStatusCode.Forbidden);
+            options.Map(IdentityDomainErrorCodes.ConfidentialWalletClientRequired, System.Net.HttpStatusCode.Forbidden);
+            options.Map(IdentityDomainErrorCodes.InvalidAmount, System.Net.HttpStatusCode.BadRequest);
+            options.Map(IdentityDomainErrorCodes.MissingIdempotencyKey, System.Net.HttpStatusCode.BadRequest);
+            options.Map(IdentityDomainErrorCodes.InvalidConversionRate, System.Net.HttpStatusCode.BadRequest);
+            options.Map(IdentityDomainErrorCodes.IdempotencyPayloadMismatch, System.Net.HttpStatusCode.Conflict);
+            options.Map(IdentityDomainErrorCodes.InsufficientCredit, System.Net.HttpStatusCode.UnprocessableEntity);
+            options.Map(IdentityDomainErrorCodes.InsufficientPoints, System.Net.HttpStatusCode.UnprocessableEntity);
+            options.Map(IdentityDomainErrorCodes.AmountExceedsLimit, System.Net.HttpStatusCode.UnprocessableEntity);
+            options.Map(IdentityDomainErrorCodes.InvalidRefundTarget, System.Net.HttpStatusCode.UnprocessableEntity);
+            options.Map(IdentityDomainErrorCodes.RefundExceedsOriginalAmount, System.Net.HttpStatusCode.UnprocessableEntity);
+            options.Map(IdentityDomainErrorCodes.ConversionDirectionDisabled, System.Net.HttpStatusCode.UnprocessableEntity);
+            options.Map(IdentityDomainErrorCodes.BelowMinimumConversionUnit, System.Net.HttpStatusCode.UnprocessableEntity);
+        });
     }
 
     private void ConfigureDataProtection(ServiceConfigurationContext context)
@@ -484,10 +506,13 @@ public class IdentityWebModule : AbpModule
             var origin = httpContext.Request.Headers.Origin.ToString();
             if (!string.IsNullOrEmpty(origin))
             {
+                var requestedHeaders = httpContext.Request.Headers["Access-Control-Request-Headers"].ToString();
                 httpContext.Response.Headers.AccessControlAllowOrigin = origin;
                 httpContext.Response.Headers.AccessControlAllowCredentials = "true";
-                httpContext.Response.Headers.AccessControlAllowHeaders = "*";
-                httpContext.Response.Headers.AccessControlAllowMethods = "GET, POST, OPTIONS, HEAD";
+                httpContext.Response.Headers.AccessControlAllowHeaders = string.IsNullOrWhiteSpace(requestedHeaders)
+                    ? "Authorization, Content-Type, Idempotency-Key, X-Requested-With"
+                    : requestedHeaders;
+                httpContext.Response.Headers.AccessControlAllowMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD";
             }
 
             if (HttpMethods.IsOptions(httpContext.Request.Method))
@@ -596,10 +621,13 @@ public class IdentityWebModule : AbpModule
         var origin = context.Request.Headers.Origin.ToString();
         if (!string.IsNullOrEmpty(origin))
         {
+            var requestedHeaders = context.Request.Headers["Access-Control-Request-Headers"].ToString();
             context.Response.Headers.AccessControlAllowOrigin = origin;
             context.Response.Headers.AccessControlAllowCredentials = "true";
-            context.Response.Headers.AccessControlAllowHeaders = "*";
-            context.Response.Headers.AccessControlAllowMethods = "GET, POST, OPTIONS, HEAD";
+            context.Response.Headers.AccessControlAllowHeaders = string.IsNullOrWhiteSpace(requestedHeaders)
+                ? "Authorization, Content-Type, Idempotency-Key, X-Requested-With"
+                : requestedHeaders;
+            context.Response.Headers.AccessControlAllowMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD";
         }
         context.Response.ContentType = "application/json";
         var response = new
