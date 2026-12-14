@@ -18,8 +18,10 @@ import {
 } from "lucide-react";
 import { useCartStore } from "@/src/store/cart.store";
 import { useUiStore } from "@/src/store/ui.store";
+import { useWalletStore } from "@/src/store/wallet.store";
 import { useBecomePartner } from "@/src/hooks/useBecomePartner";
 import AuthModal from "./AuthModal";
+import UserWalletSummaryCard from "./UserWalletSummaryCard";
 
 export default function Header() {
   const router = useRouter();
@@ -37,9 +39,31 @@ export default function Header() {
   const setCartOpen = useCartStore((state) => state.setCartOpen);
   const totalCartCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  const fetchWallet = useWalletStore((state) => state.fetchWallet);
+  const resetWallet = useWalletStore((state) => state.resetWallet);
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Clear cached wallet balances when the user signs out or session ends
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      resetWallet();
+    }
+  }, [status, resetWallet]);
+
+  // Fetch or reuse cached wallet balances whenever the user opens the account dropdown
+  useEffect(() => {
+    if (dropdownOpen && session?.user) {
+      const ownerKey =
+        (session.user as { id?: string }).id ||
+        session.user.email ||
+        session.user.name ||
+        null;
+      fetchWallet({ ownerKey });
+    }
+  }, [dropdownOpen, session?.user, fetchWallet]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,7 +205,7 @@ export default function Header() {
 
                 {/* User Dropdown Menu */}
                 {dropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-orange-100 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-orange-100 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                     <div className="px-4 py-2.5 border-b border-slate-100">
                       <p className="text-xs font-medium text-slate-400">Đã đăng nhập với tư cách</p>
                       <p className="text-sm font-bold text-slate-800 truncate">{userName}</p>
@@ -189,6 +213,8 @@ export default function Header() {
                         <p className="text-xs text-slate-500 truncate">{userEmail}</p>
                       )}
                     </div>
+
+                    <UserWalletSummaryCard />
 
                     <div className="py-1">
                       <Link
@@ -226,6 +252,7 @@ export default function Header() {
                       <button
                         onClick={() => {
                           setDropdownOpen(false);
+                          resetWallet();
                           signOut({ callbackUrl: "/" });
                         }}
                         className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer"

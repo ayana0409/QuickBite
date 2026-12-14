@@ -3,6 +3,22 @@ import { HttpMethod } from './httpMethod';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+/**
+ * Wallet status values returned by Identity Service (numeric enum or string).
+ * 1 / "Active" = normal operations; 2 / "Frozen" = deductions and conversions blocked.
+ */
+export type WalletStatusValue = 1 | 2 | 'Active' | 'Frozen';
+
+/**
+ * Normalizes numeric or string wallet status values into a boolean freeze check.
+ */
+export function isWalletFrozen(status?: WalletStatusValue | null): boolean {
+  if (status === 2) {
+    return true;
+  }
+  return typeof status === 'string' && status.toLowerCase() === 'frozen';
+}
+
 export interface MyProfileDto {
   id?: string;
   email: string;
@@ -12,6 +28,9 @@ export interface MyProfileDto {
   surname?: string | null;
   phoneNumberConfirmed?: boolean;
   emailConfirmed?: boolean;
+  creditBalance?: number;
+  pointBalance?: number;
+  walletStatus?: WalletStatusValue;
 }
 
 export interface UpdateMyProfileDto {
