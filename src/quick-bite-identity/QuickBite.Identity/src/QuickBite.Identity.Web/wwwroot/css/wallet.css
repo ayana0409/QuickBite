@@ -1,0 +1,318 @@
+/* ==========================================================================
+   QUICK UNIVERSE WALLET UI - DARK SLATE THEME (Matches global-styles.css)
+   ========================================================================== */
+
+.wallet-page {
+    padding-top: 8px;
+    padding-bottom: 40px;
+}
+
+.wallet-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.wallet-page-title {
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--qu-text-main, #f8fafc);
+    letter-spacing: -0.01em;
+    margin: 0 0 4px 0;
+}
+
+.wallet-page-subtitle {
+    font-size: 13.5px;
+    color: var(--qu-text-muted, #94a3b8);
+    margin: 0;
+}
+
+/* Tabular figures for financial alignment */
+.wallet-num {
+    font-variant-numeric: tabular-nums;
+}
+
+.wallet-mono {
+    font-family: 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    word-break: break-all;
+}
+
+/* KPI Summary Cards */
+.wallet-kpi-card {
+    background: var(--qu-bg-surface, #0f172a);
+    border: 1px solid var(--qu-border, rgba(255, 255, 255, 0.08));
+    border-radius: 12px;
+    padding: 20px 24px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.wallet-kpi-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--qu-text-muted, #94a3b8);
+    margin: 0;
+}
+
+.wallet-kpi-value {
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--qu-text-main, #f8fafc);
+    font-variant-numeric: tabular-nums;
+    margin: 4px 0 0 0;
+}
+
+.wallet-kpi-meta {
+    font-size: 12.5px;
+    color: var(--qu-text-subtle, #64748b);
+    margin: 0;
+}
+
+/* Status Pills */
+.wallet-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.wallet-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.wallet-status-active {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    color: #6ee7b7;
+}
+
+.wallet-status-active .wallet-status-dot {
+    background-color: #34d399;
+}
+
+.wallet-status-frozen {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.36);
+    color: #fca5a5;
+}
+
+.wallet-status-frozen .wallet-status-dot {
+    background-color: #f87171;
+}
+
+.wallet-status-inactive {
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: #cbd5e1;
+}
+
+/* Freeze Alert Banner */
+.wallet-freeze-banner {
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 12px;
+    padding: 16px 20px;
+    color: #fecaca;
+    margin-bottom: 24px;
+}
+
+.wallet-freeze-banner-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #fca5a5;
+    margin-bottom: 4px;
+}
+
+/* Transaction Type & Asset Badges */
+.wallet-tx-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.tx-topup {
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: #7dd3fc;
+}
+
+.tx-reward {
+    background: rgba(139, 92, 246, 0.16);
+    border: 1px solid rgba(139, 92, 246, 0.32);
+    color: #c4b5fd;
+}
+
+.tx-refund {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    color: #6ee7b7;
+}
+
+.tx-deduct {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    color: #fcd34d;
+}
+
+.tx-convert {
+    background: rgba(99, 102, 241, 0.16);
+    border: 1px solid rgba(99, 102, 241, 0.34);
+    color: #a5b4fc;
+}
+
+.tx-adjust {
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    color: #e2e8f0;
+}
+
+.wallet-asset-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid var(--qu-border, rgba(255, 255, 255, 0.08));
+    color: #cbd5e1;
+}
+
+.wallet-amount-in {
+    color: #34d399;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.wallet-amount-out {
+    color: #f87171;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Dark Slate Modal Override */
+.wallet-modal .modal-content {
+    background: var(--qu-bg-surface, #0f172a);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    color: var(--qu-text-main, #f8fafc);
+}
+
+.wallet-modal .modal-header {
+    border-bottom: 1px solid var(--qu-border, rgba(255, 255, 255, 0.08));
+    padding: 16px 24px;
+}
+
+.wallet-modal .modal-body {
+    padding: 20px 24px;
+}
+
+.wallet-modal .modal-footer {
+    border-top: 1px solid var(--qu-border, rgba(255, 255, 255, 0.08));
+    padding: 16px 24px;
+}
+
+.wallet-modal .btn-close {
+    filter: invert(1) grayscale(100%) brightness(180%);
+}
+
+/* Key-Value Audit Grid inside Transaction Detail Modal */
+.wallet-kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.wallet-kv-item {
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid var(--qu-border, rgba(255, 255, 255, 0.08));
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+.wallet-kv-item.is-full {
+    grid-column: 1 / -1;
+}
+
+.wallet-kv-label {
+    font-size: 11.5px;
+    color: var(--qu-text-muted, #94a3b8);
+    margin-bottom: 4px;
+}
+
+.wallet-kv-val {
+    font-size: 13px;
+    color: var(--qu-text-main, #f8fafc);
+    word-break: break-word;
+}
+
+/* Live Conversion Preview Box */
+.wallet-preview-box {
+    background: rgba(30, 41, 59, 0.55);
+    border: 1px solid rgba(99, 102, 241, 0.28);
+    border-radius: 10px;
+    padding: 16px;
+}
+
+/* Dark Slate Pagination */
+.wallet-pagination .page-link {
+    background-color: var(--qu-bg-surface, #0f172a);
+    border-color: var(--qu-border, rgba(255, 255, 255, 0.08));
+    color: var(--qu-text-muted, #94a3b8);
+}
+
+.wallet-pagination .page-link:hover {
+    background-color: rgba(99, 102, 241, 0.15);
+    border-color: rgba(99, 102, 241, 0.35);
+    color: #ffffff;
+}
+
+.wallet-pagination .page-item.active .page-link {
+    background-color: var(--qu-primary, #6366f1);
+    border-color: var(--qu-primary, #6366f1);
+    color: #ffffff;
+}
+
+.wallet-pagination .page-item.disabled .page-link {
+    background-color: rgba(15, 23, 42, 0.5);
+    border-color: var(--qu-border, rgba(255, 255, 255, 0.06));
+    color: #475569;
+}
+
+/* Accessible focus ring */
+.wallet-page a:focus-visible,
+.wallet-page button:focus-visible,
+.wallet-page input:focus-visible,
+.wallet-page select:focus-visible {
+    outline: 2px solid #818cf8;
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .wallet-kv-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .wallet-kpi-value {
+        font-size: 24px;
+    }
+}
