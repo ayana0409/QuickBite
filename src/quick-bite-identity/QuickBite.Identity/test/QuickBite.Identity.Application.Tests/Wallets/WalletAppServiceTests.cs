@@ -545,4 +545,160 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
             profile.WalletStatus.ShouldBe(WalletStatus.Active);
         }
     }
+
+    [Fact]
+    public async Task GetWalletListAsync_Should_Filter_By_Keyword_And_Status()
+    {
+        var activeWithWallet = await CreateActiveUserAsync("wlist_act");
+        var activeNoWallet = await CreateActiveUserAsync("wlist_new");
+        var frozenUser = await CreateActiveUserAsync("wlist_frz");
+
+        using (UseWalletClientPrincipal())
+        {
+            await _walletAppService.TopUpCreditAsync(
+                activeWithWallet.Id,
+                new TopUpCreditInputDto
+                {
+                    Amount = 150_000m,
+                    ReferenceType = "PAYMENT",
+                    ReferenceId = "PAY-LIST-1"
+                },
+                $"idem-list-1-{Guid.NewGuid():N}");
+
+            await _walletAppService.TopUpCreditAsync(
+                frozenUser.Id,
+                new TopUpCreditInputDto
+                {
+                    Amount = 90_000m,
+                    ReferenceType = "PAYMENT",
+                    ReferenceId = "PAY-LIST-2"
+                },
+                $"idem-list-2-{Guid.NewGuid():N}");
+        }
+
+        await _walletAppService.UpdateWalletStatusAsync(
+            frozenUser.Id,
+            new UpdateWalletStatusInputDto
+            {
+                Status = WalletStatus.Frozen,
+                Reason = "Risk review hold"
+            });
+
+        var allFiltered = await _walletAppService.GetWalletListAsync(new GetWalletListInput
+        {
+            Filter = "wlist_",
+            MaxResultCount = 20
+        });
+        allFiltered.TotalCount.ShouldBe(3);
+
+        var frozenOnly = await _walletAppService.GetWalletListAsync(new GetWalletListInput
+        {
+            Filter = "wlist_",
+            Status = WalletStatus.Frozen,
+            MaxResultCount = 20
+        });
+        frozenOnly.TotalCount.ShouldBe(1);
+        frozenOnly.Items[0].UserId.ShouldBe(frozenUser.Id);
+        frozenOnly.Items[0].Status.ShouldBe(WalletStatus.Frozen);
+        frozenOnly.Items[0].FreezeReason.ShouldBe("Risk review hold");
+
+        var activeOnly = await _walletAppService.GetWalletListAsync(new GetWalletListInput
+        {
+            Filter = "wlist_",
+            Status = WalletStatus.Active,
+            MaxResultCount = 20
+        });
+        activeOnly.TotalCount.ShouldBe(2);
+        activeOnly.Items.ShouldContain(x => x.UserId == activeWithWallet.Id && x.HasWalletRecord && x.CreditBalance == 150_000m);
+        activeOnly.Items.ShouldContain(x => x.UserId == activeNoWallet.Id && !x.HasWalletRecord && x.CreditBalance == 0m);
+    }
+
+    [Fact]
+    public async Task GetUserWalletSummariesAsync_And_Detail_Should_Return_Batch_And_User_Info()
+    {
+        var userWithWallet = await CreateActiveUserAsync("batch1");
+        var userWithoutWallet = await CreateActiveUserAsync("batch2");
+
+        using (UseWalletClientPrincipal())
+        {
+            await _walletAppService.TopUpCreditAsync(
+                userWithWallet.Id,
+                new TopUpCreditInputDto
+                {
+                    Amount = 75_000m,
+                    ReferenceType = "PAYMENT",
+                    ReferenceId = "PAY-BATCH"
+                },
+                $"idem-batch-{Guid.NewGuid():N}");
+        }
+
+        var frozenResult = await _walletAppService.UpdateWalletStatusAsync(
+            userWithWallet.Id,
+            new UpdateWalletStatusInputDto
+            {
+                Status = WalletStatus.Frozen,
+                Reason = "Batch freeze check"
+            });
+        frozenResult.FrozenAt.ShouldNotBeNull();
+
+        var summaries = await _walletAppService.GetUserWalletSummariesAsync(
+            new List<Guid> { userWithWallet.Id, userWithoutWallet.Id });
+
+        summaries.Count.ShouldBe(2);
+        summaries[userWithWallet.Id].CreditBalance.ShouldBe(75_000m);
+        summaries[userWithWallet.Id].Status.ShouldBe(WalletStatus.Frozen);
+        summaries[userWithWallet.Id].FrozenAt.ShouldNotBeNull();
+
+        summaries[userWithoutWallet.Id].CreditBalance.ShouldBe(0m);
+        summaries[userWithoutWallet.Id].Status.ShouldBe(WalletStatus.Active);
+
+        var detail = await _walletAppService.GetUserWalletDetailAsync(userWithWallet.Id);
+        detail.UserName.ShouldBe(userWithWallet.UserName);
+        detail.Email.ShouldBe(userWithWallet.Email);
+        detail.HasWalletRecord.ShouldBeTrue();
+        detail.Wallet.CreditBalance.ShouldBe(75_000m);
+        detail.Wallet.FrozenAt.ShouldNotBeNull();
+
+        var missingEx = await Should.ThrowAsync<BusinessException>(() =>
+            _walletAppService.GetUserWalletDetailAsync(Guid.NewGuid()));
+        missingEx.Code.ShouldBe(IdentityDomainErrorCodes.WalletUserNotFound);
+    }
+
+    [Fact]
+    public async Task GetMyTransactions_Should_Hide_Internal_Audit_Keys_While_Admin_View_Exposes_Them()
+    {
+        var user = await CreateActiveUserAsync("auditkey");
+        var idemKey = $"idem-audit-{Guid.NewGuid():N}";
+
+        using (UseWalletClientPrincipal())
+        {
+            await _walletAppService.TopUpCreditAsync(
+                user.Id,
+                new TopUpCreditInputDto
+                {
+                    Amount = 100_000m,
+                    ReferenceType = "PAYMENT",
+                    ReferenceId = "PAY-AUDIT"
+                },
+                idemKey);
+        }
+
+        using (UseUserPrincipal(user))
+        {
+            var myTx = await _walletAppService.GetMyTransactionsAsync(new GetWalletTransactionsInput
+            {
+                MaxResultCount = 10
+            });
+            myTx.TotalCount.ShouldBe(1);
+            myTx.Items[0].IdempotencyKey.ShouldBeNull();
+            myTx.Items[0].ActorScopeKey.ShouldBeNull();
+        }
+
+        var adminTx = await _walletAppService.GetUserTransactionsAsync(
+            user.Id,
+            new GetWalletTransactionsInput { MaxResultCount = 10 });
+        adminTx.TotalCount.ShouldBe(1);
+        adminTx.Items[0].IdempotencyKey.ShouldBe(idemKey);
+        adminTx.Items[0].ActorScopeKey.ShouldBe("client:quickbite_wallet_service");
+    }
 }

@@ -54,6 +54,13 @@ public class WalletController : IdentityController
         return _walletAppService.GetConversionQuoteAsync(direction, amount);
     }
 
+    [HttpGet("users")]
+    [Authorize(WalletPermissions.View)]
+    public Task<PagedResultDto<UserWalletSummaryDto>> GetWalletListAsync([FromQuery] GetWalletListInput input)
+    {
+        return _walletAppService.GetWalletListAsync(input);
+    }
+
     [HttpGet("users/{userId:guid}")]
     [Authorize(WalletPermissions.View)]
     public Task<WalletDto> GetUserWalletAsync(Guid userId)

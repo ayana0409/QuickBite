@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using QuickBite.Identity.Wallets.Dtos;
 using Volo.Abp.Application.Dtos;
@@ -21,6 +22,12 @@ public interface IWalletAppService : IApplicationService
     Task<ConversionQuoteDto> GetConversionQuoteAsync(WalletConversionDirection? direction = null, decimal? amount = null);
 
     Task<WalletDto> GetUserWalletAsync(Guid userId);
+
+    Task<PagedResultDto<UserWalletSummaryDto>> GetWalletListAsync(GetWalletListInput input);
+
+    Task<Dictionary<Guid, WalletDto>> GetUserWalletSummariesAsync(List<Guid> userIds);
+
+    Task<UserWalletDetailDto> GetUserWalletDetailAsync(Guid userId);
 
     Task<PagedResultDto<WalletTransactionDto>> GetUserTransactionsAsync(Guid userId, GetWalletTransactionsInput input);
 

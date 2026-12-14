@@ -99,11 +99,20 @@ public class EfCoreWalletTransactionRepository
         }
 
         var totalCount = await query.LongCountAsync(cancellationToken);
+
+        var safeSkip = Math.Max(0, skipCount);
+        var safeTake = Math.Clamp(maxResultCount, 1, 100);
+
+        if (totalCount == 0 || safeSkip >= totalCount)
+        {
+            return (totalCount, new List<WalletTransaction>());
+        }
+
         var items = await query
             .OrderByDescending(x => x.CreationTime)
             .ThenByDescending(x => x.EntrySequence)
-            .Skip(skipCount)
-            .Take(maxResultCount)
+            .Skip(safeSkip)
+            .Take(safeTake)
             .ToListAsync(cancellationToken);
 
         return (totalCount, items);

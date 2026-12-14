@@ -14,6 +14,8 @@ public class WalletDto
     public string Currency { get; set; } = WalletConsts.DefaultCurrency;
     public WalletStatus Status { get; set; } = WalletStatus.Active;
     public string? FreezeReason { get; set; }
+    public DateTime? FrozenAt { get; set; }
+    public Guid? FrozenByUserId { get; set; }
     public ConversionPolicyDto ConversionPolicy { get; set; } = new();
     public DateTime? LastModificationTime { get; set; }
 }
@@ -77,6 +79,8 @@ public class WalletTransactionDto
     public decimal? SourceSpendAmount { get; set; }
     public decimal? ConversionRateSnapshot { get; set; }
     public string? ClientId { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public string? ActorScopeKey { get; set; }
     public string? ReferenceType { get; set; }
     public string? ReferenceId { get; set; }
     public string? Reason { get; set; }
@@ -95,4 +99,51 @@ public class GetWalletTransactionsInput : PagedResultRequestDto
     public string? ReferenceId { get; set; }
     public DateTime? FromUtc { get; set; }
     public DateTime? ToUtc { get; set; }
+}
+
+/// <summary>
+/// Paged query filter for the admin wallet management list.
+/// </summary>
+public class GetWalletListInput : PagedResultRequestDto
+{
+    public string? Filter { get; set; }
+    public WalletStatus? Status { get; set; }
+}
+
+/// <summary>
+/// Summary row combining user identity metadata and wallet status for list screens.
+/// </summary>
+public class UserWalletSummaryDto
+{
+    public Guid UserId { get; set; }
+    public string UserName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? Name { get; set; }
+    public string? Surname { get; set; }
+    public string? PhoneNumber { get; set; }
+    public bool IsUserActive { get; set; }
+    public bool HasWalletRecord { get; set; }
+    public decimal CreditBalance { get; set; }
+    public long PointBalance { get; set; }
+    public string Currency { get; set; } = WalletConsts.DefaultCurrency;
+    public WalletStatus Status { get; set; } = WalletStatus.Active;
+    public string? FreezeReason { get; set; }
+    public DateTime? FrozenAt { get; set; }
+    public DateTime? LastModificationTime { get; set; }
+}
+
+/// <summary>
+/// Combined user identity summary and full wallet detail DTO for admin inspection pages.
+/// </summary>
+public class UserWalletDetailDto
+{
+    public Guid UserId { get; set; }
+    public string UserName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? Name { get; set; }
+    public string? Surname { get; set; }
+    public string? PhoneNumber { get; set; }
+    public bool IsUserActive { get; set; }
+    public bool HasWalletRecord { get; set; }
+    public WalletDto Wallet { get; set; } = new();
 }

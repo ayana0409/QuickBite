@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -52,7 +53,7 @@ public class WalletAppService : IdentityAppService, IWalletAppService
     public async Task<PagedResultDto<WalletTransactionDto>> GetMyTransactionsAsync(GetWalletTransactionsInput input)
     {
         var userId = CurrentUser.GetId();
-        return await GetPagedTransactionsAsync(userId, input);
+        return await GetPagedTransactionsAsync(userId, input, includeAuditMetadata: false);
     }
 
     public async Task<WalletConversionResultDto> ConvertMyWalletAsync(
@@ -124,11 +125,119 @@ public class WalletAppService : IdentityAppService, IWalletAppService
     }
 
     [Authorize(WalletPermissions.View)]
+    public async Task<PagedResultDto<UserWalletSummaryDto>> GetWalletListAsync(GetWalletListInput input)
+    {
+        var maxResultCount = input.MaxResultCount <= 0
+            ? 10
+            : Math.Min(input.MaxResultCount, 100);
+
+        var (totalCount, items) = await _walletRepository.GetPagedUserWalletsAsync(
+            input.Filter,
+            input.Status,
+            input.SkipCount,
+            maxResultCount);
+
+        var dtos = items.Select(x => new UserWalletSummaryDto
+        {
+            UserId = x.UserId,
+            UserName = x.UserName,
+            Email = x.Email,
+            Name = x.Name,
+            Surname = x.Surname,
+            PhoneNumber = x.PhoneNumber,
+            IsUserActive = x.IsUserActive,
+            HasWalletRecord = x.HasWalletRecord,
+            CreditBalance = x.CreditBalance,
+            PointBalance = x.PointBalance,
+            Currency = x.Currency,
+            Status = x.Status,
+            FreezeReason = x.FreezeReason,
+            FrozenAt = x.FrozenAt,
+            LastModificationTime = x.LastModificationTime
+        }).ToList();
+
+        return new PagedResultDto<UserWalletSummaryDto>(totalCount, dtos);
+    }
+
+    [Authorize(WalletPermissions.View)]
+    public async Task<Dictionary<Guid, WalletDto>> GetUserWalletSummariesAsync(List<Guid> userIds)
+    {
+        if (userIds == null || userIds.Count == 0)
+        {
+            return new Dictionary<Guid, WalletDto>();
+        }
+
+        var wallets = await _walletRepository.FindByUserIdsAsync(userIds);
+        var settings = await _walletManager.GetSettingsAsync();
+        var policyDto = MapConversionPolicy(settings);
+
+        var result = new Dictionary<Guid, WalletDto>(userIds.Count);
+        foreach (var userId in userIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            if (wallets.TryGetValue(userId, out var wallet))
+            {
+                result[userId] = MapWalletDto(wallet, settings);
+            }
+            else
+            {
+                result[userId] = new WalletDto
+                {
+                    UserId = userId,
+                    CreditBalance = 0m,
+                    PointBalance = 0L,
+                    Currency = WalletConsts.DefaultCurrency,
+                    Status = WalletStatus.Active,
+                    ConversionPolicy = policyDto
+                };
+            }
+        }
+
+        return result;
+    }
+
+    [Authorize(WalletPermissions.View)]
+    public async Task<UserWalletDetailDto> GetUserWalletDetailAsync(Guid userId)
+    {
+        var detail = await _walletRepository.FindUserWalletDetailAsync(userId);
+        if (detail == null)
+        {
+            throw new BusinessException(IdentityDomainErrorCodes.WalletUserNotFound);
+        }
+
+        var settings = await _walletManager.GetSettingsAsync();
+
+        return new UserWalletDetailDto
+        {
+            UserId = detail.UserId,
+            UserName = detail.UserName,
+            Email = detail.Email,
+            Name = detail.Name,
+            Surname = detail.Surname,
+            PhoneNumber = detail.PhoneNumber,
+            IsUserActive = detail.IsUserActive,
+            HasWalletRecord = detail.HasWalletRecord,
+            Wallet = new WalletDto
+            {
+                UserId = detail.UserId,
+                CreditBalance = detail.CreditBalance,
+                PointBalance = detail.PointBalance,
+                Currency = detail.Currency,
+                Status = detail.Status,
+                FreezeReason = detail.FreezeReason,
+                FrozenAt = detail.FrozenAt,
+                FrozenByUserId = detail.FrozenByUserId,
+                ConversionPolicy = MapConversionPolicy(settings),
+                LastModificationTime = detail.LastModificationTime
+            }
+        };
+    }
+
+    [Authorize(WalletPermissions.View)]
     public async Task<PagedResultDto<WalletTransactionDto>> GetUserTransactionsAsync(
         Guid userId,
         GetWalletTransactionsInput input)
     {
-        return await GetPagedTransactionsAsync(userId, input);
+        return await GetPagedTransactionsAsync(userId, input, includeAuditMetadata: true);
     }
 
     [Authorize(WalletPermissions.TopUp)]
@@ -389,7 +498,8 @@ public class WalletAppService : IdentityAppService, IWalletAppService
 
     private async Task<PagedResultDto<WalletTransactionDto>> GetPagedTransactionsAsync(
         Guid userId,
-        GetWalletTransactionsInput input)
+        GetWalletTransactionsInput input,
+        bool includeAuditMetadata)
     {
         var maxResultCount = input.MaxResultCount <= 0
             ? 20
@@ -422,6 +532,8 @@ public class WalletAppService : IdentityAppService, IWalletAppService
             SourceSpendAmount = tx.SourceSpendAmount,
             ConversionRateSnapshot = tx.ConversionRateSnapshot,
             ClientId = tx.ClientId,
+            IdempotencyKey = includeAuditMetadata ? tx.IdempotencyKey : null,
+            ActorScopeKey = includeAuditMetadata ? tx.ActorScopeKey : null,
             ReferenceType = tx.ReferenceType,
             ReferenceId = tx.ReferenceId,
             Reason = tx.Reason,
@@ -470,6 +582,8 @@ public class WalletAppService : IdentityAppService, IWalletAppService
             Currency = wallet.Currency,
             Status = wallet.Status,
             FreezeReason = wallet.FreezeReason,
+            FrozenAt = wallet.FrozenAt,
+            FrozenByUserId = wallet.FrozenByUserId,
             ConversionPolicy = MapConversionPolicy(settings),
             LastModificationTime = wallet.LastModificationTime
         };

@@ -64,3 +64,24 @@ public sealed record WalletConversionQuoteResult(
     decimal? UntouchedCreditRemainder,
     long? ResultingPoints,
     decimal? ResultingCredit);
+
+/// <summary>
+/// Read-only projection joining user identity info with wallet balance and status for admin views.
+/// </summary>
+public sealed record UserWalletListItem(
+    Guid UserId,
+    string UserName,
+    string Email,
+    string? Name,
+    string? Surname,
+    string? PhoneNumber,
+    bool IsUserActive,
+    bool HasWalletRecord,
+    decimal CreditBalance,
+    long PointBalance,
+    string Currency,
+    WalletStatus Status,
+    string? FreezeReason,
+    DateTime? FrozenAt,
+    Guid? FrozenByUserId,
+    DateTime? LastModificationTime);
