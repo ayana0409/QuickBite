@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using QuickBite.Order.Domain.Enums;
 using QuickBite.Order.Domain.Orders.AggregateRoots;
 using Volo.Abp.EntityFrameworkCore.Modeling;
 
@@ -25,6 +26,21 @@ public class OrderConfiguration :
 
         builder.Property(x => x.TotalAmount)
             .HasPrecision(14, 2);
+
+        builder.Property(x => x.PaymentMethod)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .HasDefaultValue(PaymentMethod.MockPayment)
+            .IsRequired();
+
+        builder.Property(x => x.PaymentTransactionId)
+            .HasMaxLength(128);
+
+        builder.Property(x => x.PaymentRefundStatus)
+            .HasMaxLength(32);
+
+        builder.Property(x => x.RefundFailureReason)
+            .HasMaxLength(500);
 
         builder.HasIndex(x => x.CustomerId);
 

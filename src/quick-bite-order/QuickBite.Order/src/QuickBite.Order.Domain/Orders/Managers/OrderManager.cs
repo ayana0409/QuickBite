@@ -26,14 +26,16 @@ public class OrderManager : DomainService, IOrderManager
         Guid restaurantId,
         DeliveryAddress deliveryAddress,
         List<OrderItem> orderItems,
-        Guid? correlationId = null)
+        Guid? correlationId = null,
+        PaymentMethod paymentMethod = PaymentMethod.MockPayment)
     {
         var order = new AggregateRoots(
             GuidGenerator.Create(),
             customerId,
             restaurantId,
             deliveryAddress,
-            correlationId);
+            correlationId,
+            paymentMethod);
 
         foreach (var item in orderItems)
         {

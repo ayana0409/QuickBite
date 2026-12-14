@@ -1,7 +1,5 @@
 using QuickBite.Order.Domain.Orders.Entities;
 using QuickBite.Order.Domain.Enums;
-using Volo.Abp;
-using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Entities;
 using QuickBite.Order.Domain.Orders.Managers;
 using QuickBite.Order.Domain.Orders.Repositories;
@@ -19,7 +17,6 @@ using Volo.Abp.Domain.Repositories;
 using Volo.Abp.EventBus.Distributed;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 
 using QuickBite.Order.Permissions;
 using OrderEntity = QuickBite.Order.Domain.Orders.AggregateRoots.Order;
@@ -53,17 +50,19 @@ public class OrderAppService :
     public async Task<OrderDto> CreateAsync(CreateOrderDto input)
     {
         // 1. Initialize the delivery address value object with GPS coordinates.
-        var latitude = input.DeliveryLatitude ?? input.DeliveryAddress?.Latitude;
-        var longitude = input.DeliveryLongitude ?? input.DeliveryAddress?.Longitude;
+        ArgumentNullException.ThrowIfNull(input.DeliveryAddress);
+        var addressInput = input.DeliveryAddress;
+        var latitude = input.DeliveryLatitude ?? addressInput.Latitude;
+        var longitude = input.DeliveryLongitude ?? addressInput.Longitude;
 
         var deliveryAddress = new DeliveryAddress(
-            input.DeliveryAddress.ReceiverName,
-            input.DeliveryAddress.PhoneNumber,
-            input.DeliveryAddress.AddressLine,
-            input.DeliveryAddress.Ward,
-            input.DeliveryAddress.District ?? string.Empty,
-            input.DeliveryAddress.Province,
-            input.DeliveryAddress.Note ?? string.Empty,
+            addressInput.ReceiverName,
+            addressInput.PhoneNumber,
+            addressInput.AddressLine,
+            addressInput.Ward,
+            addressInput.District ?? string.Empty,
+            addressInput.Province,
+            addressInput.Note ?? string.Empty,
             latitude,
             longitude
         );
@@ -95,12 +94,14 @@ public class OrderAppService :
                 selectedToppingsJson));
         }
 
-        // 4. Delegate the order creation process to the Domain Manager.
+        // 4. Parse payment method and delegate the order creation process to the Domain Manager.
+        var paymentMethod = PaymentMethodExtensions.ParsePaymentMethod(input.PaymentMethod);
         var order = await _orderManager.CreateAsync(
             input.CustomerId,
             input.RestaurantId,
             deliveryAddress,
-            orderItems);
+            orderItems,
+            paymentMethod: paymentMethod);
 
         // 5. Insert the order aggregate root into database (in Draft state).
         await _orderRepository.InsertAsync(order, autoSave: true);
@@ -221,14 +222,16 @@ public class OrderAppService :
         var order = await _orderRepository.GetAsync(id, includeDetails: true);
 
         // 2. Validate and build the new delivery address value object.
+        ArgumentNullException.ThrowIfNull(input.DeliveryAddress);
+        var addressInput = input.DeliveryAddress;
         var deliveryAddress = new DeliveryAddress(
-            input.DeliveryAddress.ReceiverName,
-            input.DeliveryAddress.PhoneNumber,
-            input.DeliveryAddress.AddressLine,
-            input.DeliveryAddress.Ward,
-            input.DeliveryAddress.District,
-            input.DeliveryAddress.Province,
-            input.DeliveryAddress.Note ?? string.Empty
+            addressInput.ReceiverName,
+            addressInput.PhoneNumber,
+            addressInput.AddressLine,
+            addressInput.Ward,
+            addressInput.District ?? string.Empty,
+            addressInput.Province,
+            addressInput.Note ?? string.Empty
         );
 
         // 3. Fetch latest food item definitions for the updated items.
@@ -418,7 +421,7 @@ public class OrderAppService :
                     SelectedVariantName = x.OrderItem.SelectedVariantName,
                     SelectedToppings = string.IsNullOrEmpty(x.OrderItem.SelectedToppings)
                         ? new List<string>()
-                        : JsonSerializer.Deserialize<List<string>>(x.OrderItem.SelectedToppings)
+                        : JsonSerializer.Deserialize<List<string>>(x.OrderItem.SelectedToppings) ?? new List<string>()
                 };
             }).ToList();
 
@@ -554,10 +557,20 @@ public class OrderAppService :
 
         if (Array.Exists(statusesWithReservedStock, s => s == statusBeforeCancel))
         {
+            var wasPaid = statusBeforeCancel is OrderStatus.Confirmed or OrderStatus.Preparing or OrderStatus.Delivering;
+            if (wasPaid)
+            {
+                order.MarkRefundPending();
+            }
+
             var orderCancelledEto = new OrderCancelledEto
             {
                 EventId = GuidGenerator.Create(),
                 OrderId = order.Id,
+                OrderCode = order.OrderCode,
+                CustomerId = order.CustomerId,
+                PaymentMethod = order.PaymentMethod.ToCode(),
+                WasPaid = wasPaid,
                 Reason = "User cancelled",
                 CorrelationId = order.CorrelationId,
                 OccurredAt = DateTime.UtcNow,
@@ -608,10 +621,20 @@ public class OrderAppService :
 
         if (Array.Exists(statusesWithReservedStock, s => s == statusBeforeCancel))
         {
+            var wasPaid = statusBeforeCancel is OrderStatus.Confirmed or OrderStatus.Preparing or OrderStatus.Delivering;
+            if (wasPaid)
+            {
+                order.MarkRefundPending();
+            }
+
             var orderCancelledEto = new OrderCancelledEto
             {
                 EventId = GuidGenerator.Create(),
                 OrderId = order.Id,
+                OrderCode = order.OrderCode,
+                CustomerId = order.CustomerId,
+                PaymentMethod = order.PaymentMethod.ToCode(),
+                WasPaid = wasPaid,
                 Reason = $"Admin force cancelled: {input.Reason}",
                 CorrelationId = order.CorrelationId,
                 OccurredAt = DateTime.UtcNow,
@@ -636,7 +659,7 @@ public class OrderAppService :
     /// <summary>
     /// Refunds a specific order.
     /// </summary>
-    public async Task RefundAsync(Guid id, RefundOrderDto input = null)
+    public async Task RefundAsync(Guid id, RefundOrderDto? input = null)
     {
         var order = await _orderRepository.GetAsync(id, includeDetails: true);
 
@@ -644,12 +667,17 @@ public class OrderAppService :
             ? input.Reason
             : "Hoàn tiền cho khách hàng";
 
-        order.Refund(reason);
+        order.RequestRefund(reason);
 
-        var orderRefundedEto = new OrderRefundedEto
+        var orderRefundRequestedEto = new OrderRefundRequestedEto
         {
             EventId = GuidGenerator.Create(),
             OrderId = order.Id,
+            OrderCode = order.OrderCode,
+            CustomerId = order.CustomerId,
+            RefundAmount = order.TotalAmount,
+            Currency = order.Currency,
+            PaymentMethod = order.PaymentMethod.ToCode(),
             Reason = reason,
             CorrelationId = order.CorrelationId,
             OccurredAt = DateTime.UtcNow,
@@ -664,7 +692,7 @@ public class OrderAppService :
             }).ToList()
         };
 
-        await _distributedEventBus.PublishAsync(orderRefundedEto);
+        await _distributedEventBus.PublishAsync(orderRefundRequestedEto);
         await _orderRepository.UpdateAsync(order, autoSave: true);
     }
 
@@ -679,10 +707,11 @@ public class OrderAppService :
         var yesterdayVn = todayVn.AddDays(-1);
         var sevenDaysAgoVn = todayVn.AddDays(-6);
 
-        // Helper to check if an order contributes to revenue (excludes Cancelled, Refunded, WaitingPayment)
+        // Helper to check if an order contributes to revenue (excludes Cancelled, Refunded, Refunding, WaitingPayment, Draft)
         static bool IsRevenueOrder(OrderStatus status) =>
             status != OrderStatus.Cancelled &&
             status != OrderStatus.Refunded &&
+            status != OrderStatus.Refunding &&
             status != OrderStatus.WaitingPayment &&
             status != OrderStatus.Draft;
 
@@ -917,10 +946,11 @@ public class OrderAppService :
         // Fetch non-draft orders for aggregated statistics
         var nonDraftOrders = await AsyncExecuter.ToListAsync(orderQuery.Where(x => x.Status != OrderStatus.Draft));
 
-        // Helper to check if an order contributes to revenue (excludes Cancelled, Refunded, WaitingPayment)
+        // Helper to check if an order contributes to revenue (excludes Cancelled, Refunded, Refunding, WaitingPayment, Draft)
         static bool IsRevenueOrder(OrderStatus status) =>
             status != OrderStatus.Cancelled &&
             status != OrderStatus.Refunded &&
+            status != OrderStatus.Refunding &&
             status != OrderStatus.WaitingPayment &&
             status != OrderStatus.Draft;
 

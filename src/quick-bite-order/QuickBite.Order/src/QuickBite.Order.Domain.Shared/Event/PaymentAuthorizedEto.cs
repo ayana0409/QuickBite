@@ -16,6 +16,12 @@ public class PaymentAuthorizedEto
 
     public Guid PaymentId { get; set; }
 
+    public string? PaymentMethod { get; set; }
+
+    public string? TransactionId { get; set; }
+
+    public string? ProviderTransactionId { get; set; }
+
     public Guid CorrelationId { get; set; }
 
     public DateTime OccurredAt { get; set; }

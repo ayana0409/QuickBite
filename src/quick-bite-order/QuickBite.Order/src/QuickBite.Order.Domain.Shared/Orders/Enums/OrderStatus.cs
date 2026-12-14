@@ -12,5 +12,6 @@ public enum OrderStatus
     Delivering,
     Completed,
     Cancelled,
-    Refunded
+    Refunded,
+    Refunding
 }

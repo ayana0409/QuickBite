@@ -30,7 +30,7 @@ public interface IOrderAppService : IApplicationService
 
     Task ForceCancelAsync(Guid id, ForceCancelOrderDto input);
 
-    Task RefundAsync(Guid id, RefundOrderDto input = null);
+    Task RefundAsync(Guid id, RefundOrderDto? input = null);
 
     Task<RestaurantOrderStatisticsDto> GetStatisticsAsync(GetOrderStatisticsInput input);
 

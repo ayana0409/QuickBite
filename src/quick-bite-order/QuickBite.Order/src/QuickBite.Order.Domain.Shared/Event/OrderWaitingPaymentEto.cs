@@ -22,6 +22,8 @@ public class OrderWaitingPaymentEto
     
     public string Currency { get; set; } = "VND";
 
+    public string PaymentMethod { get; set; } = "MOCK_PAYMENT";
+
     public Guid CorrelationId { get; set; }
 
     public DateTime OccurredAt { get; set; } = DateTime.UtcNow;

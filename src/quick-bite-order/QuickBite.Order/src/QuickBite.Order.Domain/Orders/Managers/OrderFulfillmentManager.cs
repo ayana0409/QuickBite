@@ -76,6 +76,7 @@ public class OrderFulfillmentManager : DomainService
                 CustomerId = order.CustomerId,
                 TotalAmount = order.TotalAmount,
                 Currency = order.Currency,
+                PaymentMethod = order.PaymentMethod.ToCode(),
                 CorrelationId = order.CorrelationId,
                 OccurredAt = DateTime.UtcNow
             };
@@ -168,6 +169,10 @@ public class OrderFulfillmentManager : DomainService
         {
             if (order.Status == OrderStatus.WaitingPayment || order.Status == OrderStatus.WaitingStock)
             {
+                order.SetPaymentTransactionId(
+                    eventData.ProviderTransactionId
+                    ?? eventData.TransactionId
+                    ?? (eventData.PaymentId != Guid.Empty ? eventData.PaymentId.ToString() : null));
                 order.Confirm();
                 await _orderRepository.UpdateAsync(order, autoSave: true);
                 _logger.LogInformation("[ProcessPaymentAuthorized] Order {OrderId} status updated to CONFIRMED.", order.Id);
@@ -272,6 +277,97 @@ public class OrderFulfillmentManager : DomainService
                     System.Text.Json.JsonSerializer.Serialize(eventData)
                 ), autoSave: true);
             }
+        }
+    }
+
+    public async Task ProcessPaymentRefundedAsync(PaymentRefundedEto eventData)
+    {
+        if (eventData.EventId != Guid.Empty && await _inboxRepository.AnyAsync(x => x.EventId == eventData.EventId))
+        {
+            _logger.LogInformation("[ProcessPaymentRefunded] Skipping duplicate eventId: {EventId}", eventData.EventId);
+            return;
+        }
+
+        var order = await _orderRepository.FindAsync(eventData.OrderId, includeDetails: true);
+        if (order == null)
+        {
+            _logger.LogWarning("[ProcessPaymentRefunded] Order {OrderId} not found.", eventData.OrderId);
+            return;
+        }
+
+        if (string.Equals(order.PaymentRefundStatus, "REFUNDED", StringComparison.OrdinalIgnoreCase)
+            && order.Status is OrderStatus.Refunded or OrderStatus.Cancelled)
+        {
+            _logger.LogInformation("[ProcessPaymentRefunded] Order {OrderId} already marked as REFUNDED. Skipping.", order.Id);
+            return;
+        }
+
+        var wasRefunding = order.Status == OrderStatus.Refunding;
+        var refundRef = eventData.ProviderRefundTransactionId ?? eventData.RefundTransactionId;
+        order.CompleteRefund(refundRef, eventData.Reason);
+        await _orderRepository.UpdateAsync(order, autoSave: true);
+
+        if (wasRefunding && order.Status == OrderStatus.Refunded)
+        {
+            var orderRefundedEto = new OrderRefundedEto
+            {
+                EventId = Guid.NewGuid(),
+                OrderId = order.Id,
+                Reason = string.IsNullOrWhiteSpace(eventData.Reason) ? "Payment refunded" : eventData.Reason,
+                CorrelationId = order.CorrelationId,
+                OccurredAt = DateTime.UtcNow,
+                Items = order.OrderItems.Select(x => new OrderItemEto
+                {
+                    FoodItemId = x.Sku,
+                    ItemName = x.ItemName,
+                    Quantity = x.Quantity,
+                    UnitPrice = x.UnitPrice,
+                    SelectedVariantName = x.SelectedVariantName ?? string.Empty,
+                    SelectedToppings = x.SelectedToppings
+                }).ToList()
+            };
+            await _distributedEventBus.PublishAsync(orderRefundedEto);
+        }
+
+        if (eventData.EventId != Guid.Empty)
+        {
+            await _inboxRepository.InsertAsync(new InboxMessage(
+                Guid.NewGuid(),
+                eventData.EventId,
+                "payment.refunded",
+                "OrderFulfillmentManager",
+                System.Text.Json.JsonSerializer.Serialize(eventData)
+            ), autoSave: true);
+        }
+    }
+
+    public async Task ProcessPaymentRefundFailedAsync(PaymentRefundFailedEto eventData)
+    {
+        if (eventData.EventId != Guid.Empty && await _inboxRepository.AnyAsync(x => x.EventId == eventData.EventId))
+        {
+            _logger.LogInformation("[ProcessPaymentRefundFailed] Skipping duplicate eventId: {EventId}", eventData.EventId);
+            return;
+        }
+
+        var order = await _orderRepository.FindAsync(eventData.OrderId);
+        if (order == null)
+        {
+            _logger.LogWarning("[ProcessPaymentRefundFailed] Order {OrderId} not found.", eventData.OrderId);
+            return;
+        }
+
+        order.MarkRefundFailed(eventData.Reason);
+        await _orderRepository.UpdateAsync(order, autoSave: true);
+
+        if (eventData.EventId != Guid.Empty)
+        {
+            await _inboxRepository.InsertAsync(new InboxMessage(
+                Guid.NewGuid(),
+                eventData.EventId,
+                "payment.refund-failed",
+                "OrderFulfillmentManager",
+                System.Text.Json.JsonSerializer.Serialize(eventData)
+            ), autoSave: true);
         }
     }
 }
