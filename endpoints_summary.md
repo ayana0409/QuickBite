@@ -1510,9 +1510,13 @@ scope=openid profile email roles offline_access Identity
   "surname": "Văn A",
   "phoneNumber": "0901234567",
   "phoneNumberConfirmed": false,
-  "emailConfirmed": true
+  "emailConfirmed": true,
+  "creditBalance": 200000.00,
+  "pointBalance": 2,
+  "walletStatus": 1
 }
 ```
+> *Ghi chú*: `walletStatus`: `1` = `Active`, `2` = `Frozen`.
 
 ---
 
@@ -1547,6 +1551,66 @@ scope=openid profile email roles offline_access Identity
 ```
 
 **Response** `200`: `void`
+
+---
+
+### 💰 Wallet API — `/api/wallet` (Credit VND & Loyalty Points)
+
+> Hệ thống Ví thống nhất (`1 User = 1 Wallet`) dùng chung cho toàn hệ sinh thái QuickBite.
+> - **Mọi endpoint ghi/trừ/hoàn tiền của Service** bắt buộc:
+>   1. Dùng Access Token từ `POST /connect/token` với `grant_type=client_credentials`, `client_id` kiểu `confidential` có `ClientSecret` trong OpenIddict, và `scope=Wallet` (ví dụ: `quickbite_wallet_service`).
+>   2. Truyền header `Idempotency-Key` (`^[A-Za-z0-9._:-]{8,128}$`). Lặp lại cùng key & payload trả `200 OK` với `isIdempotentReplay: true`; sai lệch payload trả `409 Conflict` (`Identity:Wallet:0009`).
+
+#### Bước lấy OAuth2 Token cho Service (`POST /connect/token`)
+```http
+POST /connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id=quickbite_wallet_service&client_secret=<SECRET>&scope=Wallet
+```
+
+#### Danh sách 16 Endpoints `/api/wallet`
+
+| Nhóm | Method & Route | Auth / Quyền | Mô tả |
+| :--- | :--- | :--- | :--- |
+| User | `GET /api/wallet/me` | User JWT (`Wallet.Self.View`) | Xem số dư Credit, Point, trạng thái ví & chính sách quy đổi |
+| User | `GET /api/wallet/me/transactions` | User JWT (`Wallet.Self.View`) | Lịch sử giao dịch sổ cái của chính user (phân trang, lọc) |
+| User | `POST /api/wallet/me/convert` | User JWT (`Wallet.Self.Convert`) + `Idempotency-Key` | Quy đổi `CreditToPoint` (bảo toàn tiền lẻ) hoặc `PointToCredit` |
+| Shared | `GET /api/wallet/conversion-rate` | Authenticated (`Wallet.Self.View` / `Wallet.Users.View`) | Xem tỷ giá quy đổi & preview kết quả (`direction`, `amount`) |
+| Service | `GET /api/wallet/users/{userId}` | Token (`Wallet.Users.View`) | Xem ví của một user theo `userId` |
+| Service | `GET /api/wallet/users/{userId}/transactions` | Token (`Wallet.Users.View`) | Xem sổ cái giao dịch của user theo `userId` |
+| Service | `POST /api/wallet/users/{userId}/top-up` | Confidential Client + `Wallet` scope (`Wallet.Credits.TopUp`) | Nạp tiền Credit (`amount > 0`, tối đa 2 số lẻ) |
+| Service | `POST /api/wallet/users/{userId}/reward-points` | Confidential Client + `Wallet` scope (`Wallet.Points.Reward`) | Cộng điểm (`Direct` hoặc `FromSpend`, mặc định `100.000đ = 1 point`) |
+| Service | `POST /api/wallet/users/{userId}/deduct-credit` | Confidential Client + `Wallet` scope (`Wallet.Credits.Deduct`) | Trừ tiền Credit |
+| Service | `POST /api/wallet/users/{userId}/deduct-points` | Confidential Client + `Wallet` scope (`Wallet.Points.Deduct`) | Trừ điểm thưởng |
+| Service | `POST /api/wallet/users/{userId}/deduct-combined` | Confidential Client + `Wallet` scope (`Wallet.Credits.Deduct` & `Wallet.Points.Deduct`) | Trừ gộp Credit + Point nguyên tử (atomic rollback nếu thiếu 1 bên) |
+| Service | `POST /api/wallet/users/{userId}/refund-credit` | Confidential Client + `Wallet` scope (`Wallet.Refund`) | Hoàn Credit gắn chặt `originalTransactionId` (hỗ trợ hoàn nhiều đợt <= gốc, cho phép khi ví `Frozen`) |
+| Service | `POST /api/wallet/users/{userId}/refund-points` | Confidential Client + `Wallet` scope (`Wallet.Refund`) | Hoàn Point gắn chặt `originalTransactionId` |
+| Admin | `POST /api/wallet/users/{userId}/admin-adjust` | Admin JWT (`Wallet.AdminAdjust`) + `Idempotency-Key` | Điều chỉnh số dư thủ công (yêu cầu `reason >= 10` ký tự) |
+| Admin | `PUT /api/wallet/users/{userId}/status` | Admin JWT (`Wallet.ManageStatus`) | Đóng băng (`Frozen`) / Mở khóa (`Active`) ví |
+| Admin | `PUT /api/wallet/settings/conversion-rate` | Admin JWT (`Wallet.ManageSettings`) | Cập nhật tỷ giá, bật/tắt 2 chiều quy đổi và hạn mức an toàn |
+
+#### Bảng mã lỗi nghiệp vụ & bảo mật (`Identity:Wallet:*`)
+
+| Mã lỗi | HTTP | Ý nghĩa |
+| :--- | :---: | :--- |
+| `Identity:Wallet:0001` | `404` | User không tồn tại |
+| `Identity:Wallet:0002` | `403` | Tài khoản user đang bị vô hiệu hóa (`IsActive = false`) |
+| `Identity:Wallet:0003` | `403` | Ví đang bị đóng băng (`Frozen`) |
+| `Identity:Wallet:0004` | `422` | Số dư Credit không đủ |
+| `Identity:Wallet:0005` | `422` | Số dư Point không đủ |
+| `Identity:Wallet:0006` | `400` | Số tiền / số điểm không hợp lệ |
+| `Identity:Wallet:0007` | `422` | Vượt hạn mức cho phép trên 1 giao dịch |
+| `Identity:Wallet:0008` | `400` | Thiếu hoặc sai định dạng header `Idempotency-Key` |
+| `Identity:Wallet:0009` | `409` | Trùng `Idempotency-Key` nhưng khác payload (`RequestHash` mismatch) |
+| `Identity:Wallet:0010` | `404` | Không tìm thấy giao dịch gốc `originalTransactionId` |
+| `Identity:Wallet:0011` | `422` | Giao dịch gốc không hợp lệ để hoàn (không phải `Deduct` / khác user / khác loại tài sản) |
+| `Identity:Wallet:0012` | `422` | Tổng tiền/điểm hoàn vượt quá số lượng đã trừ ban đầu |
+| `Identity:Wallet:0013` | `422` | Chiều quy đổi hiện đang bị tắt bởi cấu hình |
+| `Identity:Wallet:0014` | `422` | Số tiền/điểm quy đổi nhỏ hơn mức tối thiểu của 1 đơn vị |
+| `Identity:Wallet:0015` | `400` | Tỷ giá quy đổi không hợp lệ |
+| `Identity:Wallet:0016` | `403` | Token thiếu scope `"Wallet"` |
+| `Identity:Wallet:0017` | `403` | Endpoint chỉ chấp nhận OpenIddict `confidential` client có `ClientSecret` qua `client_credentials` |
 
 ---
 

@@ -57,10 +57,24 @@ Quản lý định danh tập trung, xác thực OAuth2 / OpenID Connect với *
 * **`AbpPermissionGrants`**: Phân quyền chi tiết theo tính năng (`Id UUID PK`, `Name`, `ProviderName`, `ProviderKey`).
 
 ### 2.2. Bảng OpenIddict (OAuth2 / OIDC Server)
-* **`OpenIddictApplications`**: Lưu các Client ID (`quickbite_web`, `quickbite_portal`, `quickbite_swagger`).
+* **`OpenIddictApplications`**: Lưu các Client ID (`quickbite_web`, `quickbite_portal`, `quickbite_swagger`, `quickbite_wallet_service`).
 * **`OpenIddictAuthorizations`**: Lưu phiên ủy quyền của user cho từng client.
-* **`OpenIddictScopes`**: Định nghĩa phạm vi (`openid`, `profile`, `email`, `roles`, `offline_access`).
+* **`OpenIddictScopes`**: Định nghĩa phạm vi (`openid`, `profile`, `email`, `roles`, `offline_access`, `Identity`, `QuickBite`, `QuickTest`, `MiAcLocal`, `Wallet`).
 * **`OpenIddictTokens`**: Lưu Access Token, Refresh Token băm (Hashed), ngày hết hạn và trạng thái thu hồi.
+
+### 2.3. Bảng Ví Credit & Điểm (`AppUserWallets`, `AppWalletTransactions`)
+* **`AppUserWallets`** (`AuditedAggregateRoot<Guid>`): Lưu ví thống nhất `1 User = 1 Wallet` dùng chung toàn hệ sinh thái:
+  * Cột chính: `Id UUID PK`, `UserId UUID NOT NULL` (Unique Index `IX_AppUserWallets_UserId`, FK `Restrict` tới `AbpUsers.Id`), `CreditBalance NUMERIC(18,2) DEFAULT 0`, `PointBalance BIGINT DEFAULT 0`, `Currency VARCHAR(10) DEFAULT 'VND'`, `Status SMALLINT DEFAULT 1` (`1 = Active`, `2 = Frozen`), `FreezeReason VARCHAR(500)`, `FrozenAt`, `FrozenByUserId`.
+* **`AppWalletTransactions`** (`CreationAuditedEntity<Guid>`): Sổ cái bất biến (append-only ledger) ghi nhận mọi biến động số dư:
+  * Cột chính: `Id UUID PK`, `WalletId UUID NOT NULL` (FK `Restrict` -> `AppUserWallets`), `UserId UUID NOT NULL` (FK `Restrict` -> `AbpUsers`), `CorrelationBatchId UUID NOT NULL`, `EntrySequence SMALLINT NOT NULL`, `AssetType SMALLINT` (`1 = Credit`, `2 = Point`), `TransactionType SMALLINT` (`1 = TopUp`, `2 = Deduct`, `3 = Refund`, `4 = Reward`, `5 = Convert`, `6 = AdminAdjust`), `Direction SMALLINT` (`1 = In`, `2 = Out`), `Amount NUMERIC(18,2)`, `BalanceBefore NUMERIC(18,2)`, `BalanceAfter NUMERIC(18,2)`, `RefundedAmount NUMERIC(18,2) DEFAULT 0`, `OriginalTransactionId UUID NULL` (Self-FK `Restrict`), `SourceSpendAmount NUMERIC(18,2) NULL`, `ConversionRateSnapshot NUMERIC(18,2) NULL`, `IdempotencyKey VARCHAR(128)`, `ActorScopeKey VARCHAR(128)`, `RequestHash VARCHAR(64)`, `ClientId VARCHAR(128)`, `ReferenceType VARCHAR(64)`, `ReferenceId VARCHAR(128)`, `Reason VARCHAR(500)`.
+  * Indexes: Unique `(ActorScopeKey, IdempotencyKey, EntrySequence)` chống trùng lặp & race-condition; `(UserId, CreationTime DESC)`; `(CorrelationBatchId)`; filtered index trên `(OriginalTransactionId)` và `(ReferenceType, ReferenceId)`.
+  * **6 Ràng buộc `CHECK` tại tầng DB**:
+    1. `CK_AppUserWallets_CreditBalance_NonNegative`: `"CreditBalance" >= 0`
+    2. `CK_AppUserWallets_PointBalance_NonNegative`: `"PointBalance" >= 0`
+    3. `CK_AppWalletTransactions_Amount_Positive`: `"Amount" > 0`
+    4. `CK_AppWalletTransactions_Balances_NonNegative`: `"BalanceBefore" >= 0 AND "BalanceAfter" >= 0`
+    5. `CK_AppWalletTransactions_RefundedAmount_Valid`: `"RefundedAmount" >= 0 AND "RefundedAmount" <= "Amount"`
+    6. `CK_AppWalletTransactions_PointAmount_Integer`: `"AssetType" <> 2 OR ROUND("Amount", 0) = "Amount"`
 
 ---
 
