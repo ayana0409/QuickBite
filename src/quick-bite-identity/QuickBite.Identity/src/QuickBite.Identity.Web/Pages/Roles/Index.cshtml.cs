@@ -8,10 +8,11 @@ using Microsoft.Extensions.Logging;
 using Volo.Abp.AspNetCore.Mvc.UI.RazorPages;
 using Volo.Abp.Identity;
 using Volo.Abp.Validation;
+using AbpIdentityPermissions = Volo.Abp.Identity.IdentityPermissions;
 
 namespace QuickBite.Identity.Web.Pages.Roles;
 
-[Authorize(Roles = "admin,Admin")]
+[Authorize(AbpIdentityPermissions.Roles.Default)]
 public class IndexModel : AbpPageModel
 {
     private readonly IIdentityRoleAppService _roleService;
@@ -23,10 +24,20 @@ public class IndexModel : AbpPageModel
 
     public List<IdentityRoleDto> Roles { get; set; } = new();
 
+    public bool CanCreate { get; private set; }
+    public bool CanUpdate { get; private set; }
+    public bool CanDelete { get; private set; }
+    public bool CanManagePermissions { get; private set; }
+
     public async Task OnGetAsync()
     {
         try
         {
+            CanCreate = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Create);
+            CanUpdate = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Update);
+            CanDelete = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Delete);
+            CanManagePermissions = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.ManagePermissions);
+
             var result = await _roleService.GetListAsync(new GetIdentityRolesInput());
             Roles = result.Items.ToList();
         }
@@ -41,7 +52,9 @@ public class IndexModel : AbpPageModel
     {
         try
         {
-            // Kiểm tra role có phải system role không
+            await AuthorizationService.CheckAsync(AbpIdentityPermissions.Roles.Delete);
+
+            // Check if the role is a protected system role
             var role = await _roleService.GetAsync(id);
             
             if (IsSystemRole(role.Name))

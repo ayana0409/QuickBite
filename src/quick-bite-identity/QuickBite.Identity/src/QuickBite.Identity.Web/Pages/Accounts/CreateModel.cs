@@ -7,8 +7,9 @@ using System.Threading.Tasks;
 using Volo.Abp.AspNetCore.Mvc.UI.RazorPages;
 using Volo.Abp.Identity;
 using Volo.Abp.Validation;
+using AbpIdentityPermissions = Volo.Abp.Identity.IdentityPermissions;
 
-[Authorize(Roles = "admin,Admin")]
+[Authorize(AbpIdentityPermissions.Users.Create)]
 public class CreateModel : AbpPageModel
 {
     private readonly IAccountService _accountService;
@@ -34,7 +35,14 @@ public class CreateModel : AbpPageModel
 
     private async Task LoadRolesAsync()
     {
-        AllRoles = await _accountService.GetRoleAsync();
+        if (await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Default))
+        {
+            AllRoles = await _accountService.GetRoleAsync();
+        }
+        else
+        {
+            AllRoles = [];
+        }
     }
 
     public async Task<IActionResult> OnPostAsync()

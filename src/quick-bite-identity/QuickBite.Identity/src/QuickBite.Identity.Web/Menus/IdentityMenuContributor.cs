@@ -4,10 +4,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Identity.Localization;
 using QuickBite.Identity.MultiTenancy;
+using QuickBite.Identity.Permissions;
 using Volo.Abp.Identity.Web.Navigation;
 using Volo.Abp.SettingManagement.Web.Navigation;
 using Volo.Abp.UI.Navigation;
 using Volo.Abp.Users;
+using AbpIdentityPermissions = Volo.Abp.Identity.IdentityPermissions;
 
 namespace QuickBite.Identity.Web.Menus;
 
@@ -21,7 +23,7 @@ public class IdentityMenuContributor : IMenuContributor
         }
     }
 
-    private Task ConfigureMainMenuAsync(MenuConfigurationContext context)
+    private async Task ConfigureMainMenuAsync(MenuConfigurationContext context)
     {
         var administration = context.Menu.GetAdministration();
         var l = context.GetLocalizer<IdentityResource>();
@@ -89,12 +91,23 @@ public class IdentityMenuContributor : IMenuContributor
             )
         );
 
-        // Only users with "admin" or "Admin" role can access Accounts & Roles under Administration
-        var isAdmin = currentUser.IsAuthenticated && (currentUser.IsInRole("admin") || currentUser.IsInRole("Admin"));
-
-        if (isAdmin)
+        // Top-level menu: My Wallet (for any authenticated user)
+        if (currentUser.IsAuthenticated)
         {
-            // Add Accounts under Administration
+            context.Menu.AddItem(
+                new ApplicationMenuItem(
+                    IdentityMenus.MyWallet,
+                    l["Menu:MyWallet"] ?? "My Wallet",
+                    "~/my-wallet",
+                    icon: "fas fa-wallet",
+                    order: 4
+                )
+            );
+        }
+
+        // Permission-based Administration menu items
+        if (await context.IsGrantedAsync(AbpIdentityPermissions.Users.Default))
+        {
             administration.AddItem(
                 new ApplicationMenuItem(
                     IdentityMenus.Accounts,
@@ -104,8 +117,10 @@ public class IdentityMenuContributor : IMenuContributor
                     order: 1
                 )
             );
+        }
 
-            // Add Roles under Administration
+        if (await context.IsGrantedAsync(AbpIdentityPermissions.Roles.Default))
+        {
             administration.AddItem(
                 new ApplicationMenuItem(
                     IdentityMenus.Roles,
@@ -113,6 +128,32 @@ public class IdentityMenuContributor : IMenuContributor
                     "~/roles",
                     icon: "fas fa-user-shield",
                     order: 2
+                )
+            );
+        }
+
+        if (await context.IsGrantedAsync(WalletPermissions.View))
+        {
+            administration.AddItem(
+                new ApplicationMenuItem(
+                    IdentityMenus.Wallets,
+                    l["Menu:Wallets"] ?? "Wallets",
+                    "~/wallets",
+                    icon: "fas fa-coins",
+                    order: 3
+                )
+            );
+        }
+
+        if (await context.IsGrantedAsync(WalletPermissions.ManageSettings))
+        {
+            administration.AddItem(
+                new ApplicationMenuItem(
+                    IdentityMenus.WalletSettings,
+                    l["Menu:WalletSettings"] ?? "Wallet Settings",
+                    "~/wallets/settings",
+                    icon: "fas fa-sliders-h",
+                    order: 4
                 )
             );
         }
@@ -135,7 +176,5 @@ public class IdentityMenuContributor : IMenuContributor
             x.Name.Equals("Settings", StringComparison.OrdinalIgnoreCase) ||
             x.Name.Equals("AbpIdentity", StringComparison.OrdinalIgnoreCase)
         );
-
-        return Task.CompletedTask;
     }
 }

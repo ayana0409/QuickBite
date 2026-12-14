@@ -3,9 +3,17 @@
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h2>Edit Account</h2>
-    <a href="/accounts" class="btn btn-outline-secondary">
-        <i class="fa fa-arrow-left me-1"></i>Back to Accounts
-    </a>
+    <div class="d-flex gap-2">
+        @if (Model.CanViewWallet)
+        {
+            <a href="/wallets/@Model.Id" class="btn btn-outline-info">
+                <i class="fa fa-wallet me-1"></i>Wallet & Transactions
+            </a>
+        }
+        <a href="/accounts" class="btn btn-outline-secondary">
+            <i class="fa fa-arrow-left me-1"></i>Back to Accounts
+        </a>
+    </div>
 </div>
 
 <!-- INFORMATION -->
@@ -54,7 +62,8 @@
 
 
 <!-- ROLES -->
-
+@if (Model.CanViewRoles)
+{
 <abp-card class="mb-4">
 
     <abp-card-header>
@@ -111,6 +120,7 @@
     </abp-card-body>
 
 </abp-card>
+}
 
 <!-- CHANGE PASSWORD -->
 <abp-card class="mb-4">

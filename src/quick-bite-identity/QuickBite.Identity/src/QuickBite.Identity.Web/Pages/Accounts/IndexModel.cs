@@ -1,21 +1,30 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuickBite.Identity.Accounts;
+using QuickBite.Identity.Permissions;
+using QuickBite.Identity.Wallets;
+using QuickBite.Identity.Wallets.Dtos;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Volo.Abp.AspNetCore.Mvc.UI.RazorPages;
 using Volo.Abp.Authorization;
 using Volo.Abp.Identity;
+using AbpIdentityPermissions = Volo.Abp.Identity.IdentityPermissions;
 
-[Authorize(Roles = "admin,Admin")]
+[Authorize(AbpIdentityPermissions.Users.Default)]
 public class IndexModel : AbpPageModel
 {
     private readonly IAccountService _accountService;
+    private readonly IWalletAppService _walletAppService;
 
-    public IndexModel(IAccountService accountService)
+    public IndexModel(
+        IAccountService accountService,
+        IWalletAppService walletAppService)
     {
         _accountService = accountService;
+        _walletAppService = walletAppService;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -29,6 +38,13 @@ public class IndexModel : AbpPageModel
     public long TotalCount { get; set; }
     public int TotalPages => (int)Math.Ceiling((double)TotalCount / PageSize);
     public IEnumerable<IdentityUserDto> Users { get; set; } = [];
+
+    public bool CanCreate { get; private set; }
+    public bool CanUpdate { get; private set; }
+    public bool CanDelete { get; private set; }
+    public bool CanViewWallet { get; private set; }
+
+    public Dictionary<Guid, WalletDto> WalletSummaries { get; private set; } = new();
 
     [BindProperty]
     public ChangePasswordModalInput ChangePasswordInput { get; set; } = new();
@@ -45,6 +61,11 @@ public class IndexModel : AbpPageModel
     {
         try
         {
+            CanCreate = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Users.Create);
+            CanUpdate = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Users.Update);
+            CanDelete = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Users.Delete);
+            CanViewWallet = await AuthorizationService.IsGrantedAsync(WalletPermissions.View);
+
             var result = await _accountService.GetAll(
                 new GetIdentityUsersInput
                 {
@@ -57,6 +78,12 @@ public class IndexModel : AbpPageModel
             Users = result.Items;
 
             TotalCount = result.TotalCount;
+
+            if (CanViewWallet && Users.Any())
+            {
+                var userIds = Users.Select(u => u.Id).ToList();
+                WalletSummaries = await _walletAppService.GetUserWalletSummariesAsync(userIds);
+            }
 
             return Page();
         }
@@ -76,6 +103,7 @@ public class IndexModel : AbpPageModel
     {
         try
         {
+            await AuthorizationService.CheckAsync(AbpIdentityPermissions.Users.Delete);
             await _accountService.DeleteUserAsync(id);
 
             Alerts.Success("User deleted successfully.");
@@ -118,6 +146,7 @@ public class IndexModel : AbpPageModel
 
         try
         {
+            await AuthorizationService.CheckAsync(AbpIdentityPermissions.Users.Update);
             await _accountService.ChangePasswordAsync(ChangePasswordInput.UserId, new ChangeUserPasswordDto
             {
                 NewPassword = ChangePasswordInput.NewPassword,

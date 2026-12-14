@@ -1,4 +1,5 @@
 @page "/accounts"
+@using QuickBite.Identity.Wallets
 @model IndexModel
 
 <div class="container mt-4">
@@ -6,10 +7,13 @@
     <div class="d-flex justify-content-between mb-4">
         <h2>Account Management</h2>
 
-        <a class="btn btn-primary"
-           href="/accounts/create">
-            Create Account
-        </a>
+        @if (Model.CanCreate)
+        {
+            <a class="btn btn-primary"
+               href="/accounts/create">
+                Create Account
+            </a>
+        }
     </div>
 
     <div class="card">
@@ -48,6 +52,10 @@
                     <th>Phone Number</th>
                     <th>Email Confirmed</th>
                     <th>Active</th>
+                    @if (Model.CanViewWallet)
+                    {
+                        <th>Wallet</th>
+                    }
                     <th style="min-width: 260px;">Actions</th>
                 </tr>
                 </thead>
@@ -64,37 +72,76 @@
                         <td>@(user.EmailConfirmed ? "✅" : "❌")</td>
                         <td>@(user.IsActive ? "✅" : "❌")</td>
 
+                        @if (Model.CanViewWallet)
+                        {
+                            <td>
+                                @if (Model.WalletSummaries.TryGetValue(user.Id, out var wallet))
+                                {
+                                    <div class="small">
+                                        <div class="fw-semibold">@wallet.CreditBalance.ToString("#,##0.##") ₫</div>
+                                        <div class="text-muted">@wallet.PointBalance.ToString("#,##0") pts</div>
+                                        @if (wallet.Status == WalletStatus.Frozen)
+                                        {
+                                            <span class="badge bg-danger mt-1" title="@wallet.FreezeReason">Frozen</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success mt-1">Active</span>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">0 ₫ / 0 pts</span>
+                                }
+                            </td>
+                        }
+
                         <td>
-                            <div class="d-flex gap-1 align-items-center">
-                                <a class="btn btn-warning btn-sm"
-                                   href="/accounts/edit/@user.Id">
-                                    <i class="fa fa-edit me-1"></i>Edit
-                                </a>
+                            <div class="d-flex gap-1 align-items-center flex-wrap">
+                                @if (Model.CanViewWallet)
+                                {
+                                    <a class="btn btn-outline-info btn-sm"
+                                       href="/wallets/@user.Id">
+                                        <i class="fa fa-wallet me-1"></i>Wallet
+                                    </a>
+                                }
 
-                                <button type="button"
-                                        class="btn btn-outline-primary btn-sm btn-change-password"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#changePasswordModal"
-                                        data-user-id="@user.Id"
-                                        data-user-name="@user.UserName">
-                                    <i class="fa fa-key me-1"></i>Password
-                                </button>
+                                @if (Model.CanUpdate)
+                                {
+                                    <a class="btn btn-warning btn-sm"
+                                       href="/accounts/edit/@user.Id">
+                                        <i class="fa fa-edit me-1"></i>Edit
+                                    </a>
 
-                                <form method="post"
-                                      asp-page-handler="Delete"
-                                      class="d-inline"
-                                      onsubmit="return confirm('Are you sure you want to delete user @user.UserName?');">
-
-                                    <input type="hidden"
-                                           name="id"
-                                           value="@user.Id"/>
-
-                                    <button type="submit"
-                                            class="btn btn-danger btn-sm">
-                                        <i class="fa fa-trash me-1"></i>Delete
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm btn-change-password"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#changePasswordModal"
+                                            data-user-id="@user.Id"
+                                            data-user-name="@user.UserName">
+                                        <i class="fa fa-key me-1"></i>Password
                                     </button>
+                                }
 
-                                </form>
+                                @if (Model.CanDelete)
+                                {
+                                    <form method="post"
+                                          asp-page-handler="Delete"
+                                          class="d-inline"
+                                          onsubmit="return confirm('Are you sure you want to delete user @user.UserName?');">
+
+                                        <input type="hidden"
+                                               name="id"
+                                               value="@user.Id"/>
+
+                                        <button type="submit"
+                                                class="btn btn-danger btn-sm">
+                                            <i class="fa fa-trash me-1"></i>Delete
+                                        </button>
+
+                                    </form>
+                                }
                             </div>
                         </td>
 
@@ -162,8 +209,10 @@
 
 </div>
 
-<!-- Modal Change Password -->
-<div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true">
+@if (Model.CanUpdate)
+{
+    <!-- Modal Change Password -->
+    <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <form method="post" asp-page-handler="ChangePassword">
@@ -229,6 +278,7 @@
         </div>
     </div>
 </div>
+}
 
 @section Scripts {
     <script>

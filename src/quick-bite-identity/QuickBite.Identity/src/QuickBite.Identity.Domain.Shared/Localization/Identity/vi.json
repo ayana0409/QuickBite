@@ -3,8 +3,11 @@
   "texts": {
     "AppName": "Quick Universe",
     "Menu:Home": "Trang chủ",
+    "Menu:MyWallet": "Ví của tôi",
     "Menu:Accounts": "Tài khoản",
     "Menu:Roles": "Vai trò",
+    "Menu:Wallets": "Quản lý Ví",
+    "Menu:WalletSettings": "Cấu hình Ví",
     "Account": "Tài khoản",
     "Roles": "Vai trò",
     "Welcome": "Chào mừng bạn",

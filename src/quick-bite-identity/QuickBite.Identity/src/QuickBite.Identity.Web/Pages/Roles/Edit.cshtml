@@ -14,6 +14,8 @@
 </div>
 
 <!-- ==================== ROLE INFORMATION ==================== -->
+@if (Model.CanUpdate)
+{
 <abp-card class="mb-4 shadow-sm border-0">
     <abp-card-header class="py-3">
         <h5 class="mb-0 fw-bold text-white">
@@ -77,8 +79,11 @@
         </form>
     </abp-card-body>
 </abp-card>
+}
 
 <!-- ==================== ROLE PERMISSIONS ==================== -->
+@if (Model.CanManagePermissions)
+{
 <abp-card class="mb-4 shadow-sm border-0">
     <abp-card-header class="py-3">
         <div class="d-flex justify-content-between align-items-center">
@@ -210,6 +215,7 @@
         </form>
     </abp-card-body>
 </abp-card>
+}
 
 @section Scripts
 {

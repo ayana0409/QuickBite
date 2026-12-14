@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuickBite.Identity.Accounts;
+using QuickBite.Identity.Permissions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,10 +9,11 @@ using System.Threading.Tasks;
 using Volo.Abp.AspNetCore.Mvc.UI.RazorPages;
 using Volo.Abp.Identity;
 using Volo.Abp.Validation;
+using AbpIdentityPermissions = Volo.Abp.Identity.IdentityPermissions;
 
 namespace QuickBite.Identity.Web.Pages.Accounts;
 
-[Authorize(Roles = "admin,Admin")]
+[Authorize(AbpIdentityPermissions.Users.Update)]
 public class EditModel : AbpPageModel
 {
     private readonly IAccountService _accountService;
@@ -34,9 +36,13 @@ public class EditModel : AbpPageModel
     public ChangeUserPasswordDto PasswordInput { get; set; } = new();
 
     public IEnumerable<IdentityRoleDto> AllRoles { get; set; } = [];
+    public bool CanViewRoles { get; private set; }
+    public bool CanViewWallet { get; private set; }
 
     public async Task OnGetAsync()
     {
+        CanViewRoles = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Default);
+        CanViewWallet = await AuthorizationService.IsGrantedAsync(WalletPermissions.View);
         await LoadUserAsync();
         await LoadRolesAsync();
     }
@@ -61,7 +67,17 @@ public class EditModel : AbpPageModel
 
     private async Task LoadRolesAsync()
     {
-        AllRoles = await _accountService.GetRoleAsync();
+        CanViewRoles = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Default);
+        CanViewWallet = await AuthorizationService.IsGrantedAsync(WalletPermissions.View);
+
+        if (CanViewRoles)
+        {
+            AllRoles = await _accountService.GetRoleAsync();
+        }
+        else
+        {
+            AllRoles = [];
+        }
     }
 
     // ==================== INFORMATION ====================

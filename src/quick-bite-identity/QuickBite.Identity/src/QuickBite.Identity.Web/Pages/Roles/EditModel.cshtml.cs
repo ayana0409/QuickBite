@@ -9,10 +9,11 @@ using Volo.Abp.Authorization.Permissions;
 using Volo.Abp.Identity;
 using Volo.Abp.PermissionManagement;
 using Volo.Abp.Validation;
+using AbpIdentityPermissions = Volo.Abp.Identity.IdentityPermissions;
 
 namespace QuickBite.Identity.Web.Pages.Roles;
 
-[Authorize(Roles = "admin,Admin")]
+[Authorize(AbpIdentityPermissions.Roles.Default)]
 public class EditModel : AbpPageModel
 {
     private readonly IIdentityRoleAppService _roleService;
@@ -37,10 +38,27 @@ public class EditModel : AbpPageModel
 
     public List<PermissionGroupDto> PermissionGroups { get; set; } = new();
 
-    public async Task OnGetAsync()
+    public bool CanUpdate { get; private set; }
+    public bool CanManagePermissions { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync()
     {
+        CanUpdate = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Update);
+        CanManagePermissions = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.ManagePermissions);
+
+        if (!CanUpdate && !CanManagePermissions)
+        {
+            return Redirect("/access-denied");
+        }
+
         await LoadInformationAsync();
-        await LoadPermissionsAsync();
+
+        if (CanManagePermissions)
+        {
+            await LoadPermissionsAsync();
+        }
+
+        return Page();
     }
 
     private async Task LoadInformationAsync()
@@ -75,9 +93,16 @@ public class EditModel : AbpPageModel
     // ==================== TAB INFORMATION ====================
     public async Task<IActionResult> OnPostInformationAsync()
     {
+        await AuthorizationService.CheckAsync(AbpIdentityPermissions.Roles.Update);
+        CanUpdate = true;
+        CanManagePermissions = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.ManagePermissions);
+
         if (!ModelState.IsValid)
         {
-            await LoadPermissionsAsync();
+            if (CanManagePermissions)
+            {
+                await LoadPermissionsAsync();
+            }
             return Page();
         }
 
@@ -93,13 +118,19 @@ public class EditModel : AbpPageModel
             {
                 ModelState.AddModelError($"Information.{error.MemberNames}", error.ErrorMessage ?? "Validation error");
             }
-            await LoadPermissionsAsync();
+            if (CanManagePermissions)
+            {
+                await LoadPermissionsAsync();
+            }
             return Page();
         }
         catch (Exception ex)
         {
             ModelState.AddModelError(string.Empty, ex.Message);
-            await LoadPermissionsAsync();
+            if (CanManagePermissions)
+            {
+                await LoadPermissionsAsync();
+            }
             return Page();
         }
     }
@@ -107,6 +138,10 @@ public class EditModel : AbpPageModel
     // ==================== TAB PERMISSIONS ====================
     public async Task<IActionResult> OnPostPermissionsAsync()
     {
+        await AuthorizationService.CheckAsync(AbpIdentityPermissions.Roles.ManagePermissions);
+        CanUpdate = await AuthorizationService.IsGrantedAsync(AbpIdentityPermissions.Roles.Update);
+        CanManagePermissions = true;
+
         try
         {
             // Retrieve role information
