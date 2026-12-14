@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverFetch, proxyResponse } from '@/src/lib/api/serverClient';
 
-const IDENTITY_URL =
-  process.env.NEXT_PUBLIC_IDENTITY_URL?.replace(/\/$/, '') ||
-  'https://quick-bite-identity.onrender.com';
+// Match NextAuth's token issuer (OIDC_ISSUER) first so Bearer tokens are always validated by the same Identity instance.
+function getIdentityUrl(): string {
+  const url = (process.env.OIDC_ISSUER || process.env.NEXT_PUBLIC_IDENTITY_URL || '').replace(/\/$/, '');
+  if (!url) {
+    throw new Error('Identity Service URL is not configured (OIDC_ISSUER or NEXT_PUBLIC_IDENTITY_URL).');
+  }
+  return url;
+}
 
 /**
  * POST /api/identity/my-profile/change-password
@@ -13,7 +18,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const response = await serverFetch.post(
-      `${IDENTITY_URL}/api/app/my-profile/change-password`,
+      `${getIdentityUrl()}/api/app/my-profile/change-password`,
       body,
       { requireAuth: true },
       req
