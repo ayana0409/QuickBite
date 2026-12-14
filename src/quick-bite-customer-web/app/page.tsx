@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { UtensilsCrossed, Flame, ArrowRight, Store, Sparkles, Award, MapPin } from 'lucide-react';
+import { UtensilsCrossed, Flame, ArrowRight, Store, MapPin } from 'lucide-react';
 import { getRestaurants, getTrendingFoods } from '@/src/lib/api/catalog';
 import HeroBanner from '@/src/components/home/HeroBanner';
 import RestaurantCard from '@/src/components/home/RestaurantCard';
@@ -9,9 +9,9 @@ import FoodCard from '@/src/components/home/FoodCard';
 import BecomePartnerBanner from '@/src/components/home/BecomePartnerBanner';
 
 export const metadata: Metadata = {
-  title: 'QuickBite - Đặt Món Ăn Nhanh & Giao Tận Nơi 20-30 Phút',
+  title: 'QuickBite - Đặt món ăn & giao tận nơi',
   description:
-    'Thưởng thức hàng ngàn món ngon từ các nhà hàng uy tín hàng đầu: Phở Thìn, Pizza, Gà rán, Trà sữa KOI. Đặt món tiện lợi, giao nhanh siêu tốc cùng QuickBite!',
+    'Đặt món ăn trực tuyến từ các nhà hàng đối tác quanh bạn và theo dõi đơn hàng rõ ràng trên QuickBite.',
   keywords: [
     'QuickBite',
     'đặt món ăn',
@@ -23,9 +23,9 @@ export const metadata: Metadata = {
     'phở ngon',
   ],
   openGraph: {
-    title: 'QuickBite - Ứng dụng đặt món ăn giao nhanh hàng đầu',
+    title: 'QuickBite - Đặt món ăn & giao tận nơi',
     description:
-      'Khám phá ẩm thực đa dạng từ hơn 500+ nhà hàng đối tác. Freeship cho đơn hàng đầu tiên!',
+      'Khám phá thực đơn từ các nhà hàng đối tác quanh bạn và đặt món trực tuyến trên QuickBite.',
     type: 'website',
     locale: 'vi_VN',
   },
@@ -56,7 +56,7 @@ export default async function HomePage() {
                 Tìm Quán Ngon Gần Vị Trí Của Bạn
               </h3>
               <p className="text-xs sm:text-sm text-slate-600">
-                Sử dụng định vị PostGIS để khám phá các nhà hàng đang mở cửa gần nhất với bán kính tuỳ chọn.
+                Xem ngay các nhà hàng đang mở cửa gần vị trí hiện tại của bạn.
               </p>
             </div>
           </div>
@@ -122,7 +122,7 @@ export default async function HomePage() {
                 Món Ngon Bán Chạy Hôm Nay
               </h2>
               <p className="text-sm text-slate-600 mt-1">
-                Thuật toán đề xuất những món ăn hot nhất dựa trên lượt đặt và đánh giá cao
+                Những món được đặt nhiều và nhận đánh giá tốt từ khách hàng.
               </p>
             </div>
 

@@ -109,7 +109,7 @@ export default function UserWalletSummaryCard() {
             <div className="rounded-lg bg-white border border-orange-100/80 px-2.5 py-2 min-w-0">
               <p className="text-[11px] font-medium text-slate-500 leading-tight flex items-center gap-1">
                 <Coins className="w-3 h-3 text-amber-500 shrink-0" aria-hidden="true" />
-                <span>Điểm thưởng</span>
+                <span>Điểm</span>
               </p>
               <p
                 className="text-sm font-bold text-orange-600 tabular-nums truncate mt-0.5"

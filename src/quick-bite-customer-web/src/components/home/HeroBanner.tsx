@@ -3,17 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Search, Sparkles, Zap, ShieldCheck, Gift, ArrowRight, MapPin } from 'lucide-react';
-
-const QUICK_CATEGORIES = [
-  { name: 'Phở & Bún', emoji: '🍜' },
-  { name: 'Pizza', emoji: '🍕' },
-  { name: 'Gà Rán', emoji: '🍗' },
-  { name: 'Trà Sữa', emoji: '🧋' },
-  { name: 'Cơm Tấm', emoji: '🍱' },
-  { name: 'Bánh Mì', emoji: '🥖' },
-  { name: 'Sushi', emoji: '🍣' },
-];
+import { Search, Zap, ShieldCheck, ArrowRight, MapPin } from 'lucide-react';
 
 export default function HeroBanner() {
   const router = useRouter();
@@ -28,11 +18,6 @@ export default function HeroBanner() {
     router.push(`/search?q=${encodeURIComponent(searchTerm.trim())}`);
   };
 
-  const handleCategoryClick = (categoryName: string) => {
-    setSearchTerm(categoryName);
-    router.push(`/search?q=${encodeURIComponent(categoryName)}`);
-  };
-
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-orange-500 via-orange-600 to-red-600 text-white rounded-3xl sm:rounded-4xl shadow-2xl shadow-orange-500/20 my-4 sm:my-6">
       {/* Background Decorative Circles */}
@@ -41,19 +26,14 @@ export default function HeroBanner() {
 
       <div className="relative max-w-5xl mx-auto px-6 sm:px-12 py-12 sm:py-16 flex flex-col items-center text-center">
         
-        {/* Top Floating Badge */}
+        {/* Top Nearby Pill */}
         <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-xs sm:text-sm font-semibold shadow-xs animate-in fade-in slide-in-from-top-4 duration-500">
-            <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
-            <span>Freeship cho đơn hàng đầu tiên • Mã: <b>QUICKBITE2026</b></span>
-          </div>
-
           <Link
             href="/nearby"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-900 text-xs sm:text-sm font-bold shadow-md transition-all hover:scale-105 active:scale-95"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-amber-400/95 hover:bg-amber-300 text-slate-900 text-xs sm:text-sm font-bold shadow-md transition-all hover:scale-105 active:scale-95"
           >
             <MapPin className="w-3.5 h-3.5 text-red-600" />
-            <span>Tìm quán gần bạn nhất 📍</span>
+            <span>Tìm quán gần bạn</span>
           </Link>
         </div>
 
@@ -61,12 +41,12 @@ export default function HeroBanner() {
         <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight text-white leading-tight sm:leading-none drop-shadow-sm max-w-3xl">
           Đói bụng? <br className="sm:hidden" />
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-orange-100 to-white">
-            QuickBite giao ngay!
+            QuickBite giao tận nơi
           </span>
         </h1>
 
         <p className="mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-orange-100/90 max-w-2xl font-medium leading-relaxed">
-          Tìm kiếm thông minh với thuật toán gợi ý món ăn chuẩn vị & quán ăn gần bạn nhất chỉ từ 20-30 phút.
+          Tìm nhanh món ăn yêu thích và các quán đang mở cửa quanh bạn.
         </p>
 
         {/* Big Interactive Search Form */}
@@ -80,7 +60,7 @@ export default function HeroBanner() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Bạn muốn ăn gì hôm nay? (VD: Phở bò, Pizza, Trà sữa...)"
+              placeholder="Tìm tên món ăn hoặc nhà hàng..."
               className="w-full bg-transparent text-slate-800 text-sm sm:text-base placeholder-slate-400 outline-none font-medium"
             />
           </div>
@@ -94,32 +74,15 @@ export default function HeroBanner() {
           </button>
         </form>
 
-        {/* Quick Category Suggestion Tags */}
-        <div className="mt-6 flex items-center justify-center flex-wrap gap-2 text-xs sm:text-sm">
-          <span className="text-orange-200 font-semibold mr-1 hidden sm:inline">Gợi ý nhanh:</span>
-          {QUICK_CATEGORIES.map((cat, index) => (
-            <button
-              key={index}
-              type="button"
-              onClick={() => handleCategoryClick(cat.name)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/30 backdrop-blur-xs text-white border border-white/20 transition-all hover:scale-105 active:scale-95 cursor-pointer font-medium"
-            >
-              <span>{cat.emoji}</span>
-              <span>{cat.name}</span>
-            </button>
-          ))}
-        </div>
-
-
         {/* Key Highlight Badges */}
-        <div className="mt-10 sm:mt-12 pt-6 border-t border-white/20 w-full grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
+        <div className="mt-10 sm:mt-12 pt-6 border-t border-white/20 w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
           <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15">
             <div className="w-10 h-10 rounded-xl bg-orange-400/30 flex items-center justify-center shrink-0">
               <Zap className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <p className="text-sm font-bold text-white">Giao Siêu Tốc 20-30'</p>
-              <p className="text-xs text-orange-200">Đồ ăn luôn nóng hổi tươi ngon</p>
+              <p className="text-sm font-bold text-white">Giao nhanh 20–30 phút</p>
+              <p className="text-xs text-orange-100/90">Món ăn được chuẩn bị và giao nóng tận tay</p>
             </div>
           </div>
 
@@ -128,18 +91,8 @@ export default function HeroBanner() {
               <ShieldCheck className="w-5 h-5 text-emerald-300" />
             </div>
             <div>
-              <p className="text-sm font-bold text-white">500+ Quán Tuyển Chọn</p>
-              <p className="text-xs text-orange-200">Đảm bảo an toàn vệ sinh</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15">
-            <div className="w-10 h-10 rounded-xl bg-orange-400/30 flex items-center justify-center shrink-0">
-              <Gift className="w-5 h-5 text-pink-300" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-white">Voucher Ngập Tràn</p>
-              <p className="text-xs text-orange-200">Giảm giá mỗi ngày lên đến 50%</p>
+              <p className="text-sm font-bold text-white">Thực đơn minh bạch</p>
+              <p className="text-xs text-orange-100/90">Giá bán và thông tin quán luôn rõ ràng</p>
             </div>
           </div>
         </div>
