@@ -9,7 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Command object for creating a payment session.
+ * Command object for creating/initiating a payment session.
  */
 @Data
 @Builder
@@ -17,7 +17,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class CreatePaymentCommand {
     private UUID orderId;
+    private String orderCode;
     private UUID customerId;
     private BigDecimal amount;
+    @Builder.Default
+    private String currency = "VND";
+    private UUID correlationId;
     private PaymentMethod method;
 }

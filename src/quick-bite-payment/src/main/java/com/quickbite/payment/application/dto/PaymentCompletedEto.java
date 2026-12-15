@@ -22,7 +22,9 @@ public class PaymentCompletedEto {
     private UUID paymentId;
     private UUID customerId;
     private BigDecimal amount;
+    private String paymentMethod;
     private String transactionId;
+    private String providerTransactionId;
     private String eventType;
     private UUID correlationId;
     private LocalDateTime occurredAt;

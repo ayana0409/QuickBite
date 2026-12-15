@@ -38,7 +38,21 @@ public class PaymentOutboxEntity {
     private String payload;
 
     @Column(name = "status", nullable = false)
-    private String status; // PENDING, PROCESSED, FAILED
+    private String status; // PENDING, PROCESSED, DEAD_LETTER
+
+    @Builder.Default
+    @Column(name = "retry_count", nullable = false, columnDefinition = "int default 0")
+    private int retryCount = 0;
+
+    @Builder.Default
+    @Column(name = "max_retries", nullable = false, columnDefinition = "int default 10")
+    private int maxRetries = 10;
+
+    @Column(name = "next_retry_at")
+    private LocalDateTime nextRetryAt;
+
+    @Column(name = "last_error", columnDefinition = "TEXT")
+    private String lastError;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
