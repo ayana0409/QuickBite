@@ -15,6 +15,7 @@ import {
   Sparkles,
   Store,
   MapPin,
+  Receipt,
 } from "lucide-react";
 import { useCartStore } from "@/src/store/cart.store";
 import { useUiStore } from "@/src/store/ui.store";
@@ -242,6 +243,14 @@ export default function Header() {
                       >
                         <ShoppingBag className="w-4 h-4 text-orange-500" />
                         <span>Đơn hàng của tôi</span>
+                      </Link>
+                      <Link
+                        href="/transactions"
+                        onClick={() => setDropdownOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:text-orange-600 hover:bg-orange-50 transition-colors"
+                      >
+                        <Receipt className="w-4 h-4 text-orange-500" />
+                        <span>Lịch sử thanh toán</span>
                       </Link>
 
                       <Link

@@ -1,4 +1,9 @@
-import { PaymentDto } from '@/src/types/order.type';
+import {
+  PaymentDto,
+  PaymentTransactionDto,
+  TransactionHistoryQuery,
+  TransactionHistoryResponse,
+} from '@/src/types/order.type';
 import { apiClient } from './apiClient';
 
 const GATEWAY_URL =
@@ -13,10 +18,24 @@ export async function getPaymentByOrderId(orderId: string): Promise<PaymentDto |
   if (!orderId) return null;
 
   try {
-    const url = `/api/payment/order/${orderId}`;
-    return await apiClient.get<PaymentDto>(url);
+    const res = await fetch(`/api/payment/order/${encodeURIComponent(orderId)}`, {
+      cache: 'no-store',
+    });
+
+    if (res.status === 404) {
+      // Orders rejected before payment creation do not have a payment record yet
+      return null;
+    }
+
+    if (!res.ok) {
+      console.warn(`[getPaymentByOrderId] Unexpected status ${res.status} for order ${orderId}`);
+      return null;
+    }
+
+    const json = await res.json();
+    return (json?.data ?? json?.result ?? json) as PaymentDto;
   } catch (error) {
-    console.error(`[getPaymentByOrderId] Failed to fetch payment for order ${orderId}:`, error);
+    console.warn(`[getPaymentByOrderId] Failed to fetch payment for order ${orderId}:`, error);
     return null;
   }
 }
@@ -52,4 +71,41 @@ export async function processMockPayment(
       message: error?.message || 'Lỗi kết nối cổng thanh toán giả lập',
     };
   }
+}
+
+/**
+ * Fetch paginated payment transaction history for the current authenticated user.
+ */
+export async function getMyPaymentTransactions(
+  query: TransactionHistoryQuery = {}
+): Promise<TransactionHistoryResponse> {
+  const params = new URLSearchParams();
+  if (query.page) params.set('page', String(query.page));
+  if (query.limit) params.set('limit', String(query.limit));
+  if (query.type) params.set('type', query.type);
+  if (query.method) params.set('method', query.method);
+  if (query.status) params.set('status', query.status);
+  if (query.search && query.search.trim()) params.set('search', query.search.trim());
+
+  const queryString = params.toString();
+  const url = queryString
+    ? `/api/payment/my-transactions?${queryString}`
+    : '/api/payment/my-transactions';
+
+  return await apiClient.get<TransactionHistoryResponse>(url);
+}
+
+/**
+ * Fetch a single payment transaction detail owned by the current authenticated user.
+ */
+export async function getMyPaymentTransactionDetail(
+  transactionId: string
+): Promise<PaymentTransactionDto> {
+  if (!transactionId) {
+    throw new Error('Transaction ID is required');
+  }
+
+  return await apiClient.get<PaymentTransactionDto>(
+    `/api/payment/my-transactions/${encodeURIComponent(transactionId)}`
+  );
 }
