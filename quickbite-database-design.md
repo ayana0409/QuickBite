@@ -101,7 +101,11 @@ Lõi nghiệp vụ đặt hàng và điều phối Saga. Sử dụng **MySQL** t
 | `OrderCode` | `VARCHAR(32)` | NOT NULL, UNIQUE | Mã đơn hàng thân thiện (vd: `ORD-20260822-ABCD`) |
 | `CustomerId` | `CHAR(36)` | NOT NULL, INDEX | ID người đặt hàng (tham chiếu User) |
 | `RestaurantId`| `CHAR(36)` | NOT NULL, INDEX | ID nhà hàng được đặt món |
-| `Status` | `INT` | NOT NULL | Trạng thái: `0:Draft`, `1:Pending`, `2:WaitingStock`, `3:WaitingPayment`, `4:Confirmed`, `5:Preparing`, `6:Delivering`, `7:Completed`, `8:Cancelled`, `9:Failed` |
+| `Status` | `INT` | NOT NULL | Trạng thái: `0:Draft`, `1:Pending`, `2:WaitingStock`, `3:WaitingPayment`, `4:Confirmed`, `5:Preparing`, `6:Delivering`, `7:Completed`, `8:Cancelled`, `9:Failed`, `10:Refunded`, `11:Refunding` |
+| `PaymentMethod` | `INT` | NOT NULL, DEFAULT 0 | Phương thức thanh toán: `0:MockPayment`, `1:Wallet` |
+| `PaymentTransactionId` | `VARCHAR(128)` | NULL | Mã giao dịch từ Payment Service / Provider |
+| `PaymentRefundStatus` | `VARCHAR(32)` | NOT NULL, DEFAULT 'NONE' | Trạng thái hoàn tiền: `NONE`, `PENDING`, `REFUNDED`, `FAILED` |
+| `RefundFailureReason` | `VARCHAR(500)` | NULL | Lý do hoàn tiền thất bại (nếu có) |
 | `Version` | `INT` | NOT NULL, DEFAULT 0 | Phiên bản concurrency |
 | `TotalAmount` | `DECIMAL(18,2)`| NOT NULL | Tổng tiền đơn hàng |
 | `Currency` | `VARCHAR(8)` | NOT NULL, DEFAULT 'VND' | Đơn vị tiền tệ |
@@ -232,15 +236,41 @@ Tuân thủ **Hexagonal Architecture**. Quản lý các giao dịch thanh toán 
 | Cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | PK | Mã giao dịch thanh toán duy nhất |
-| `order_id` | `UUID` | NOT NULL, INDEX | Tham chiếu Order ID từ Order Service |
-| `customer_id` | `UUID` | NULL | Tham chiếu Customer ID |
+| `order_id` | `UUID` | NOT NULL, UNIQUE INDEX | Tham chiếu Order ID từ Order Service |
+| `order_code` | `VARCHAR(32)` | NULL | Mã đơn hàng thân thiện |
+| `customer_id` | `UUID` | NULL, INDEX | Tham chiếu Customer ID |
 | `amount` | `NUMERIC(18,2)` | NOT NULL | Số tiền thanh toán |
-| `status` | `VARCHAR(32)` | NOT NULL | `PENDING`, `SUCCESS`, `FAILED`, `REFUNDED` |
-| `method` | `VARCHAR(32)` | NOT NULL | `MOCK_PAYMENT`, `COD`, `CREDIT_CARD`, `MOMO` |
-| `transaction_id`| `VARCHAR(255)`| NULL | Mã giao dịch từ cổng thanh toán bên thứ ba |
+| `refunded_amount` | `NUMERIC(18,2)` | NOT NULL, DEFAULT 0 | Tổng số tiền đã hoàn |
+| `currency` | `VARCHAR(8)` | NOT NULL, DEFAULT 'VND' | Đơn vị tiền tệ |
+| `status` | `VARCHAR(32)` | NOT NULL | `PENDING`, `PROCESSING`, `SUCCESS`, `FAILED`, `CANCELLED`, `REFUND_PENDING`, `REFUNDED`, `REFUND_FAILED` |
+| `method` | `VARCHAR(32)` | NOT NULL | `MOCK_PAYMENT`, `WALLET`, `COD`, `CREDIT_CARD`, `MOMO` |
+| `transaction_id`| `VARCHAR(255)`| NULL | Mã giao dịch từ cổng thanh toán / Identity Wallet |
 | `payment_url` | `VARCHAR(1000)`| NULL | URL cổng thanh toán / QR Code Sandbox |
-| `failure_reason`| `VARCHAR(500)` | NULL | Lý do thanh toán thất bại nếu có |
+| `failure_reason`| `VARCHAR(500)` | NULL | Lý do thanh toán/hoàn tiền thất bại nếu có |
+| `cancel_requested` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | Cờ đánh dấu hủy trong lúc `PROCESSING` |
+| `correlation_id` | `UUID` | NULL | Correlation ID của Saga |
+| `version` | `BIGINT` | NOT NULL, DEFAULT 0 | Optimistic locking version |
 | `created_at` | `TIMESTAMP` | NOT NULL | Thời điểm khởi tạo giao dịch |
+| `updated_at` | `TIMESTAMP` | NULL | Thời điểm cập nhật cuối cùng |
+
+### 5.2. Bảng `payment_transactions` (Sổ cái Giao dịch)
+| Cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK | Mã bút toán sổ cái |
+| `payment_id` | `UUID` | NOT NULL, INDEX | Tham chiếu `payments(id)` |
+| `order_id` | `UUID` | NOT NULL, INDEX | Tham chiếu Order ID |
+| `customer_id` | `UUID` | NOT NULL, INDEX | Tham chiếu Customer ID |
+| `type` | `VARCHAR(16)` | NOT NULL | `CHARGE` (thu tiền) hoặc `REFUND` (hoàn tiền) |
+| `method` | `VARCHAR(32)` | NOT NULL | `MOCK_PAYMENT`, `WALLET`, ... |
+| `amount` | `NUMERIC(18,2)` | NOT NULL | Số tiền bút toán |
+| `currency` | `VARCHAR(8)` | NOT NULL, DEFAULT 'VND' | Đơn vị tiền tệ |
+| `status` | `VARCHAR(32)` | NOT NULL | `PENDING`, `PROCESSING`, `SUCCESS`, `FAILED`, `CANCELLED` |
+| `provider_transaction_id` | `VARCHAR(255)` | NULL | Mã giao dịch trả về từ provider (hoặc Identity Wallet) |
+| `idempotency_key` | `VARCHAR(128)` | NOT NULL, UNIQUE | Khóa chống trùng lặp (`charge:{paymentId}` / `refund:{paymentId}`) |
+| `retry_count` | `INT` | NOT NULL, DEFAULT 0 | Số lần đã thử lại |
+| `next_retry_at` | `TIMESTAMP` | NULL | Thời điểm dự kiến thử lại tiếp theo |
+| `failure_reason` | `VARCHAR(500)` | NULL | Chi tiết lỗi (nếu thất bại) |
+| `created_at` | `TIMESTAMP` | NOT NULL | Thời điểm tạo bút toán |
 | `updated_at` | `TIMESTAMP` | NULL | Thời điểm cập nhật cuối cùng |
 
 ---

@@ -394,5 +394,5 @@ export const authOptions: NextAuthOptions = {
     maxAge: 30 * 24 * 60 * 60, // 30 days
   },
   secret: process.env.NEXTAUTH_SECRET || "quickbite-super-secret-key-for-nextauth-2026-f8a7e3d2",
-  debug: true,
+  debug: process.env.NEXTAUTH_DEBUG === "true",
 };

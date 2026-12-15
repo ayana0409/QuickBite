@@ -302,8 +302,19 @@ public class PaymentLedgerService {
                 cancelActiveChargeTransactions(payment.getId(), resolvedReason);
                 return RefundPreparation.noRefundNeeded(payment);
             }
-            case CANCELLED, REFUND_PENDING, REFUNDED -> {
+            case CANCELLED, REFUND_PENDING -> {
                 return RefundPreparation.noRefundNeeded(payment);
+            }
+            case REFUNDED -> {
+                // Re-emit payment.refunded if Order missed the original event during reconciliation
+                final Payment refundedPayment = payment;
+                transactionPersistencePort
+                        .findLatestByPaymentIdAndTypeAndStatus(
+                                refundedPayment.getId(),
+                                PaymentTransactionType.REFUND,
+                                PaymentTransactionStatus.SUCCESS)
+                        .ifPresent(refundTx -> eventPublisherPort.publishPaymentRefunded(refundedPayment, refundTx));
+                return RefundPreparation.noRefundNeeded(refundedPayment);
             }
             case PROCESSING -> {
                 payment.requestCancel();

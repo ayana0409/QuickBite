@@ -1,11 +1,14 @@
 using System;
+using System.Threading.Tasks;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Order.Domain;
+using QuickBite.Order.Infrastructure.BackgroundWorkers;
 using QuickBite.Order.Infrastructure.MassTransit.Consumers;
 using QuickBite.Order.Infrastructure.MassTransit.StateMachine;
 using QuickBite.Order.Domain.Shared.Event;
+using Volo.Abp;
 using Volo.Abp.BackgroundWorkers;
 using Volo.Abp.Modularity;
 
@@ -20,6 +23,9 @@ public class OrderInfrastructureModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         var configuration = context.Services.GetConfiguration();
+
+        context.Services.Configure<RefundReconciliationOptions>(
+            configuration.GetSection(RefundReconciliationOptions.SectionName));
 
         context.Services.AddMassTransit(x =>
         {
@@ -95,5 +101,10 @@ public class OrderInfrastructureModule : AbpModule
                 });
             });
         });
+    }
+
+    public override async Task OnApplicationInitializationAsync(ApplicationInitializationContext context)
+    {
+        await context.AddBackgroundWorkerAsync<RefundReconciliationWorker>();
     }
 }

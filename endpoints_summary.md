@@ -965,12 +965,15 @@ Base path: `/api/v1/inventory`
 
 ## 3. Payment Service (`quick-bite-payment` — Spring Boot)
 
-Base path: `/v1/payments`
+Base path: `/api/payments` (hỗ trợ alias `/v1/payments`, `/payments`)
+
+> **Bảo mật (JWT Resource Server):** Xác thực RS256 Bearer JWT qua JWKS của Identity (`at+jwt` & `JWT`). Mọi endpoint trừ `/health/**` và Swagger đều yêu cầu đăng nhập; endpoint `/admin/**` yêu cầu role `ADMIN`, `SUB-ADMIN`, hoặc `MANAGER`.
+> **Phương thức hỗ trợ:** `WALLET` (tự động trừ/hoàn qua Identity Wallet API với `Idempotency-Key`), `MOCK_PAYMENT` (Sandbox).
 
 ---
 
-#### `POST /v1/payments`
-*Tạo phiên thanh toán mới.*
+#### `POST /api/payments`
+*Tạo phiên thanh toán mới (Admin only).*
 
 **Request Body:**
 ```json
@@ -978,7 +981,7 @@ Base path: `/v1/payments`
   "orderId": "uuid",
   "customerId": "uuid",
   "amount": 250000.00,
-  "method": "CASH | VNPAY | MOMO | BANK_TRANSFER"
+  "method": "WALLET | MOCK_PAYMENT | COD | CREDIT_CARD | MOMO"
 }
 ```
 
@@ -989,8 +992,8 @@ Base path: `/v1/payments`
   "orderId": "uuid",
   "customerId": "uuid",
   "amount": 250000.00,
-  "status": "PENDING | SUCCESS | FAILED | REFUNDED",
-  "method": "CASH",
+  "status": "PENDING | PROCESSING | SUCCESS | FAILED | CANCELLED | REFUND_PENDING | REFUNDED | REFUND_FAILED",
+  "method": "WALLET",
   "transactionId": "TXN_...",
   "paymentUrl": "https://...",
   "failureReason": null,
@@ -1001,22 +1004,24 @@ Base path: `/v1/payments`
 
 ---
 
-#### `GET /v1/payments/{id}`
+#### `GET /api/payments/{id}`
+**Auth:** Owner (`customerId == sub`) hoặc `ADMIN`/`SUB-ADMIN`/`MANAGER`
 **Params:** `id: UUID`
 
 **Response** `200`: Object `PaymentResponseDto` (xem cấu trúc ở trên).
 
 ---
 
-#### `GET /v1/payments/order/{orderId}`
+#### `GET /api/payments/order/{orderId}`
+**Auth:** Owner (`customerId == sub`) hoặc `ADMIN`/`SUB-ADMIN`/`MANAGER`
 **Params:** `orderId: UUID`
 
-**Response** `200`: Object `PaymentResponseDto` của đơn hàng đó.
+**Response** `200`: Object `PaymentResponseDto` kèm danh sách giao dịch sổ cái (`transactions`) của đơn hàng đó.
 
 ---
 
-#### `POST /v1/payments/{id}/mock-process`
-*Giả lập kết quả thanh toán từ Sandbox UI.*
+#### `POST /api/payments/{id}/mock-process`
+*Giả lập kết quả thanh toán từ Sandbox UI (chỉ áp dụng cho `MOCK_PAYMENT`, Owner hoặc Admin).*
 **Params:** `id: UUID`
 
 **Request Body:**
@@ -1028,6 +1033,59 @@ Base path: `/v1/payments`
 ```
 
 **Response** `200`: Object `PaymentResponseDto` sau khi xử lý (status đã cập nhật).
+
+---
+
+#### `GET /api/payments/my-transactions`
+*Lấy lịch sử giao dịch thanh toán & hoàn tiền (dạng sao kê) của người dùng đang đăng nhập.*
+
+**Query Params:** `page` (default `1`), `limit` (default `10`), `type` (`CHARGE | REFUND`), `method` (`WALLET | MOCK_PAYMENT`), `status` (`PENDING | PROCESSING | SUCCESS | FAILED | CANCELLED`), `search`, `fromDate`, `toDate` (ISO-8601).
+
+**Response** `200`:
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "paymentId": "uuid",
+      "orderId": "uuid",
+      "customerId": "uuid",
+      "type": "CHARGE | REFUND",
+      "method": "WALLET | MOCK_PAYMENT",
+      "amount": 22000.00,
+      "currency": "VND",
+      "status": "SUCCESS",
+      "externalTransactionId": "...",
+      "idempotencyKey": "charge:...",
+      "failureReason": null,
+      "retryCount": 0,
+      "createdAt": "2026-12-15T...",
+      "updatedAt": "2026-12-15T..."
+    }
+  ],
+  "meta": { "page": 1, "limit": 10, "total": 2, "totalPages": 1 },
+  "summary": { "totalPaidAmount": 22000.00, "totalRefundedAmount": 22000.00, "successfulCount": 2 }
+}
+```
+
+---
+
+#### `GET /api/payments/my-transactions/{transactionId}`
+*Xem chi tiết biên lai một giao dịch thuộc sở hữu của người dùng đang đăng nhập (chống IDOR).*
+
+**Response** `200`: Object `PaymentTransactionResponseDto` (hoặc `404` nếu không tồn tại / không thuộc sở hữu).
+
+---
+
+#### `GET /api/payments/admin/transactions`
+*Tra cứu toàn bộ sổ cái giao dịch Payment Service (Admin / Sub-Admin / Manager).*
+
+**Query Params:** `page`, `limit`, `customerId`, `orderId`, `type`, `method`, `status`, `search`, `fromDate`, `toDate`.
+
+---
+
+#### `POST /api/payments/admin/transactions/{id}/retry-refund`
+*Kích hoạt thử lại thủ công một giao dịch hoàn tiền đang ở trạng thái `FAILED` (Admin / Sub-Admin / Manager).*
 
 ---
 
