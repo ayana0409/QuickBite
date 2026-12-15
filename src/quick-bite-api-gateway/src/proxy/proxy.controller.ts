@@ -312,9 +312,13 @@ export class ProxyController {
       // Standardize downstream inventory route to /api/inventory
       const stripped = req.originalUrl.replace(/^\/(api\/v1\/|api\/|v1\/|)(inventory)?/, '');
       const cleanSubPath = stripped.startsWith('/') ? stripped : (stripped ? `/${stripped}` : '');
-      formattedPath = cleanBaseUrl.endsWith('/api/inventory')
-        ? cleanSubPath
-        : `/api/inventory${cleanSubPath}`;
+      if (cleanBaseUrl.endsWith('/api/inventory') || cleanBaseUrl.endsWith('/api/v1/inventory')) {
+        formattedPath = cleanSubPath;
+      } else if (cleanBaseUrl.endsWith('/api/v1') || cleanBaseUrl.endsWith('/api')) {
+        formattedPath = `/inventory${cleanSubPath}`;
+      } else {
+        formattedPath = `/api/inventory${cleanSubPath}`;
+      }
     } else if (targetConfigKey === 'PAYMENT_URL') {
       // Standardize downstream payment route to /api/payments
       const stripped = req.originalUrl

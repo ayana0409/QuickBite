@@ -5,6 +5,8 @@ import {
   CallHandler,
   Logger,
 } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
+import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum';
 import { Observable } from 'rxjs';
 import { finalize, shareReplay, tap } from 'rxjs/operators';
 import type { Request } from 'express';
@@ -46,6 +48,26 @@ export class RequestCoalescingInterceptor implements NestInterceptor {
     // Request coalescing only applies to idempotent GET requests
     if (req.method !== 'GET') {
       return next.handle();
+    }
+
+    // Skip coalescing for handlers using @Res() because they write directly to their own
+    // Express Response and return void; coalesced requests would never write to their res and hang.
+    if (
+      typeof context.getClass === 'function' &&
+      typeof context.getHandler === 'function'
+    ) {
+      const controllerClass = context.getClass();
+      const handler = context.getHandler();
+      if (controllerClass && handler) {
+        const routeArgs =
+          Reflect.getMetadata(ROUTE_ARGS_METADATA, controllerClass, handler.name) || {};
+        const usesRes = Object.keys(routeArgs).some((key) =>
+          key.startsWith(`${RouteParamtypes.RESPONSE}:`),
+        );
+        if (usesRes) {
+          return next.handle();
+        }
+      }
     }
 
     const rawUrl = req.originalUrl || req.url;
