@@ -1,14 +1,24 @@
 package com.quickbite.payment.adapter.out.persistence;
 
 import com.quickbite.payment.application.port.out.PaymentTransactionPersistencePort;
+import com.quickbite.payment.application.port.out.query.TransactionHistoryFilter;
+import com.quickbite.payment.application.port.out.query.TransactionHistoryPage;
+import com.quickbite.payment.application.port.out.query.TransactionSummary;
 import com.quickbite.payment.domain.model.PaymentTransaction;
 import com.quickbite.payment.domain.model.PaymentTransactionStatus;
 import com.quickbite.payment.domain.model.PaymentTransactionType;
+import jakarta.persistence.criteria.Predicate;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
 
 /**
@@ -62,6 +72,87 @@ public class PaymentTransactionPersistenceAdapter implements PaymentTransactionP
                 .stream()
                 .map(this::toDomain)
                 .toList();
+    }
+
+    @Override
+    public TransactionHistoryPage searchTransactions(TransactionHistoryFilter filter, int page, int limit) {
+        int safePage = Math.max(1, page);
+        int safeLimit = Math.max(1, Math.min(50, limit));
+
+        Specification<PaymentTransactionEntity> spec = buildSpecification(filter);
+        PageRequest pageable = PageRequest.of(
+                safePage - 1,
+                safeLimit,
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        Page<PaymentTransactionEntity> resultPage = repository.findAll(spec, pageable);
+        List<PaymentTransaction> items = resultPage.getContent().stream()
+                .map(this::toDomain)
+                .toList();
+
+        TransactionSummary summary = (filter != null && filter.getCustomerId() != null)
+                ? summarizeByCustomerId(filter.getCustomerId())
+                : null;
+
+        return new TransactionHistoryPage(
+                items,
+                safePage,
+                safeLimit,
+                resultPage.getTotalElements(),
+                resultPage.getTotalPages(),
+                summary);
+    }
+
+    @Override
+    public TransactionSummary summarizeByCustomerId(UUID customerId) {
+        if (customerId == null) {
+            return TransactionSummary.empty();
+        }
+        SpringDataPaymentTransactionRepository.CustomerSummaryProjection projection =
+                repository.summarizeByCustomerId(customerId);
+        if (projection == null) {
+            return TransactionSummary.empty();
+        }
+        return new TransactionSummary(
+                projection.getTotalPaidAmount() != null ? projection.getTotalPaidAmount() : BigDecimal.ZERO,
+                projection.getTotalRefundedAmount() != null ? projection.getTotalRefundedAmount() : BigDecimal.ZERO,
+                projection.getSuccessfulCount());
+    }
+
+    private Specification<PaymentTransactionEntity> buildSpecification(TransactionHistoryFilter filter) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (filter != null) {
+                if (filter.getCustomerId() != null) {
+                    predicates.add(cb.equal(root.get("customerId"), filter.getCustomerId()));
+                }
+                if (filter.getOrderId() != null) {
+                    predicates.add(cb.equal(root.get("orderId"), filter.getOrderId()));
+                }
+                if (filter.getType() != null) {
+                    predicates.add(cb.equal(root.get("type"), filter.getType()));
+                }
+                if (filter.getMethod() != null) {
+                    predicates.add(cb.equal(root.get("method"), filter.getMethod()));
+                }
+                if (filter.getStatus() != null) {
+                    predicates.add(cb.equal(root.get("status"), filter.getStatus()));
+                }
+                if (filter.getFromDate() != null) {
+                    predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), filter.getFromDate()));
+                }
+                if (filter.getToDate() != null) {
+                    predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), filter.getToDate()));
+                }
+                if (filter.getSearch() != null && !filter.getSearch().isBlank()) {
+                    String pattern = "%" + filter.getSearch().trim().toLowerCase() + "%";
+                    Predicate byOrderCode = cb.like(cb.lower(cb.coalesce(root.get("orderCode"), "")), pattern);
+                    Predicate byProviderTxId = cb.like(cb.lower(cb.coalesce(root.get("providerTransactionId"), "")), pattern);
+                    predicates.add(cb.or(byOrderCode, byProviderTxId));
+                }
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
     }
 
     private PaymentTransactionEntity toEntity(PaymentTransaction domain) {

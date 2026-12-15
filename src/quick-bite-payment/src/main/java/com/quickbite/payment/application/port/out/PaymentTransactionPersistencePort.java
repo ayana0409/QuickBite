@@ -1,5 +1,8 @@
 package com.quickbite.payment.application.port.out;
 
+import com.quickbite.payment.application.port.out.query.TransactionHistoryFilter;
+import com.quickbite.payment.application.port.out.query.TransactionHistoryPage;
+import com.quickbite.payment.application.port.out.query.TransactionSummary;
 import com.quickbite.payment.domain.model.PaymentTransaction;
 import com.quickbite.payment.domain.model.PaymentTransactionStatus;
 import com.quickbite.payment.domain.model.PaymentTransactionType;
@@ -26,4 +29,8 @@ public interface PaymentTransactionPersistencePort {
     List<PaymentTransaction> findByPaymentIdOrderByCreatedAtAsc(UUID paymentId);
 
     List<PaymentTransaction> findReadyForRetry(LocalDateTime now);
+
+    TransactionHistoryPage searchTransactions(TransactionHistoryFilter filter, int page, int limit);
+
+    TransactionSummary summarizeByCustomerId(UUID customerId);
 }

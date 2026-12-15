@@ -1,5 +1,6 @@
 package com.quickbite.payment.application.service;
 
+import com.quickbite.payment.application.port.in.AdminPaymentUseCase;
 import com.quickbite.payment.application.port.in.CreatePaymentCommand;
 import com.quickbite.payment.application.port.in.ProcessPaymentUseCase;
 import com.quickbite.payment.application.port.out.PaymentPersistencePort;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PaymentApplicationService implements ProcessPaymentUseCase {
+public class PaymentApplicationService implements ProcessPaymentUseCase, AdminPaymentUseCase {
 
     private final PaymentPersistencePort persistencePort;
     private final PaymentProviderRegistry providerRegistry;
@@ -117,6 +118,22 @@ public class PaymentApplicationService implements ProcessPaymentUseCase {
     @Override
     public Payment refundPaymentByOrderId(UUID orderId, String reason) {
         return executeTwoPhaseRefund(orderId, reason != null && !reason.isBlank() ? reason : "Order refunded");
+    }
+
+    @Override
+    public Payment retryFailedRefund(UUID refundTransactionId) {
+        PaymentLedgerService.RefundPreparation prep = ledgerService.prepareManualRefundRetry(refundTransactionId);
+        if (!prep.shouldExecuteRefund()) {
+            return prep.payment();
+        }
+        String reason = prep.refundTransaction().getFailureReason() != null
+                ? prep.refundTransaction().getFailureReason()
+                : "Admin manual refund retry";
+        return executeRefundOutsideTransaction(
+                prep.payment(),
+                prep.refundTransaction(),
+                prep.originalProviderTransactionId(),
+                reason);
     }
 
     private Payment executeTwoPhaseRefund(UUID orderId, String reason) {

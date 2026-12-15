@@ -346,6 +346,54 @@ public class PaymentLedgerService {
     }
 
     @Transactional
+    public RefundPreparation prepareManualRefundRetry(UUID refundTransactionId) {
+        PaymentTransaction refundTx = transactionPersistencePort.findById(refundTransactionId)
+                .orElseThrow(() -> new IllegalArgumentException("Refund transaction not found: " + refundTransactionId));
+
+        if (refundTx.getType() != PaymentTransactionType.REFUND) {
+            throw new IllegalStateException("Only REFUND transactions can be retried via this operation.");
+        }
+        if (refundTx.getStatus() != PaymentTransactionStatus.FAILED) {
+            throw new IllegalStateException("Refund transaction is not in FAILED status: " + refundTx.getStatus());
+        }
+
+        final UUID targetPaymentId = refundTx.getPaymentId();
+        Payment payment = paymentPersistencePort.findById(targetPaymentId)
+                .orElseThrow(() -> new IllegalArgumentException("Payment not found with ID: " + targetPaymentId));
+
+        String reason = refundTx.getFailureReason() != null && !refundTx.getFailureReason().isBlank()
+                ? refundTx.getFailureReason()
+                : "Admin manual refund retry";
+
+        payment.markAsRefundPending(reason);
+        payment = paymentPersistencePort.save(payment);
+
+        refundTx.setStatus(PaymentTransactionStatus.PROCESSING);
+        refundTx.setNextRetryAt(null);
+        refundTx.setRetryCount(0);
+        refundTx.setUpdatedAt(LocalDateTime.now());
+        refundTx = transactionPersistencePort.save(refundTx);
+
+        String originalProviderTxId = null;
+        if (refundTx.getOriginalTransactionId() != null) {
+            originalProviderTxId = transactionPersistencePort.findById(refundTx.getOriginalTransactionId())
+                    .map(PaymentTransaction::getProviderTransactionId)
+                    .orElse(null);
+        }
+        if (originalProviderTxId == null) {
+            originalProviderTxId = transactionPersistencePort
+                    .findLatestByPaymentIdAndTypeAndStatus(
+                            payment.getId(),
+                            PaymentTransactionType.CHARGE,
+                            PaymentTransactionStatus.SUCCESS)
+                    .map(PaymentTransaction::getProviderTransactionId)
+                    .orElse(payment.getTransactionId());
+        }
+
+        return RefundPreparation.executeRefund(payment, refundTx, originalProviderTxId);
+    }
+
+    @Transactional
     public Payment finalizeRefundResult(UUID paymentId, UUID refundTransactionId, ProviderRefundResult result) {
         Payment payment = paymentPersistencePort.findById(paymentId)
                 .orElseThrow(() -> new IllegalArgumentException("Payment not found with ID: " + paymentId));
