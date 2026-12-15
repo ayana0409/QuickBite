@@ -15,7 +15,12 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly configService: ConfigService) {}
 
   onModuleInit() {
-    const host = this.configService.get<string>('REDIS_HOST', 'localhost');
+    const host = this.configService.get<string>('REDIS_HOST', '').trim();
+    if (!host) {
+      this.logger.log('ℹ️ REDIS_HOST is not configured. Redis Cache is disabled.');
+      return;
+    }
+
     const port = parseInt(this.configService.get<string>('REDIS_PORT', '6379'), 10);
     const username = this.configService.get<string>('REDIS_USERNAME', '');
     const password = this.configService.get<string>('REDIS_PASSWORD', '');
@@ -28,6 +33,10 @@ export class RedisCacheService implements OnModuleInit, OnModuleDestroy {
         ...(password ? { password } : {}),
         retryStrategy: () => 5000,
         lazyConnect: true,
+      });
+
+      this.client.on('error', (err) => {
+        this.logger.warn(`⚠️ Redis client error: ${err.message}`);
       });
 
       this.client

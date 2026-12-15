@@ -13,7 +13,7 @@ export class ProxyController {
     private readonly httpService: HttpService,
     private readonly configService: DynamicConfigService,
     private readonly redisCacheService: RedisCacheService,
-  ) {}
+  ) { }
 
   @All('identity{*path}')
   async proxyIdentity(@Req() req: Request, @Res() res: Response) {
@@ -336,8 +336,8 @@ export class ProxyController {
         formattedPath = cleanSubPath.startsWith('/api/app')
           ? cleanSubPath
           : (cleanSubPath.startsWith('/app')
-              ? `/api${cleanSubPath}`
-              : `/api/app${cleanSubPath}`);
+            ? `/api${cleanSubPath}`
+            : `/api/app${cleanSubPath}`);
       }
     } else if (targetConfigKey === 'CATALOG_URL') {
       // Catalog Service NestJS controllers are defined at root (/restaurants, /recommendations, etc.)
@@ -374,6 +374,18 @@ export class ProxyController {
     const isMultipart = (req.headers['content-type'] || '').toLowerCase().includes('multipart');
     const requestData = isMultipart ? req : req.body;
 
+    // Strip client-spoofable identity headers before forwarding to Payment Service (JWT sub is the source of truth)
+    const forwardHeaders: Record<string, any> = {
+      ...req.headers,
+      host: undefined,
+      ...(isMultipart ? {} : { 'content-length': undefined }),
+    };
+    if (targetConfigKey === 'PAYMENT_URL') {
+      delete forwardHeaders['x-customer-id'];
+      delete forwardHeaders['x-user-id'];
+      delete forwardHeaders['x-forwarded-user'];
+    }
+
     const maxAttempts = isMultipart ? 1 : 3; // Do not retry streamed multipart requests as the stream is consumed
     let lastResponse: any = null;
     let lastError: any = null;
@@ -387,11 +399,7 @@ export class ProxyController {
             data: requestData,
             maxBodyLength: Infinity,
             maxContentLength: Infinity,
-            headers: {
-              ...req.headers,
-              host: undefined,
-              ...(isMultipart ? {} : { 'content-length': undefined }),
-            },
+            headers: forwardHeaders,
             validateStatus: () => true, // Accept all status codes to inspect Render 502/503 HTML
             timeout: isMultipart ? 60000 : 15000,
           }),
@@ -435,7 +443,7 @@ export class ProxyController {
           await this.invalidateCatalogCache(req);
         }
 
-        res.status(response.status).set(response.headers).send(response.data);
+        res.status(response.status).set(this.sanitizeResponseHeaders(response.headers)).send(response.data);
         return;
       } catch (error: any) {
         lastError = error;
@@ -451,13 +459,12 @@ export class ProxyController {
 
     const duration = Date.now() - startTime;
     this.logger.error(
-      `❌ [PROXY ERROR] ${req.method} ${req.originalUrl} -> ${targetUrl} [${duration}ms] - Final Error: ${
-        lastError?.message || (lastResponse ? `HTTP ${lastResponse.status}` : 'Downstream failure')
+      `❌ [PROXY ERROR] ${req.method} ${req.originalUrl} -> ${targetUrl} [${duration}ms] - Final Error: ${lastError?.message || (lastResponse ? `HTTP ${lastResponse.status}` : 'Downstream failure')
       }`,
     );
 
     if (lastResponse) {
-      res.status(lastResponse.status).set(lastResponse.headers).send(lastResponse.data);
+      res.status(lastResponse.status).set(this.sanitizeResponseHeaders(lastResponse.headers)).send(lastResponse.data);
     } else {
       res.status(502).json({
         statusCode: 502,
@@ -466,5 +473,29 @@ export class ProxyController {
         code: lastError?.code,
       });
     }
+  }
+
+  /**
+   * Removes hop-by-hop and payload-framing headers so Express recalculates Content-Length cleanly
+   * and Node.js undici (Next.js BFF fetch) does not fail with HPE_INVALID_CONSTANT / transfer-encoding conflicts.
+   */
+  private sanitizeResponseHeaders(headers: Record<string, any> | undefined): Record<string, any> {
+    if (!headers) {
+      return {};
+    }
+    const sanitized: Record<string, any> = {};
+    const blocked = new Set([
+      'transfer-encoding',
+      'content-length',
+      'content-encoding',
+      'connection',
+      'keep-alive',
+    ]);
+    for (const [key, value] of Object.entries(headers)) {
+      if (!blocked.has(key.toLowerCase()) && value !== undefined) {
+        sanitized[key] = value;
+      }
+    }
+    return sanitized;
   }
 }
