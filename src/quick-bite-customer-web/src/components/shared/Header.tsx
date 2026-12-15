@@ -15,11 +15,14 @@ import {
   Sparkles,
   Store,
   MapPin,
+  Receipt,
 } from "lucide-react";
 import { useCartStore } from "@/src/store/cart.store";
 import { useUiStore } from "@/src/store/ui.store";
+import { useWalletStore } from "@/src/store/wallet.store";
 import { useBecomePartner } from "@/src/hooks/useBecomePartner";
 import AuthModal from "./AuthModal";
+import UserWalletSummaryCard from "./UserWalletSummaryCard";
 
 export default function Header() {
   const router = useRouter();
@@ -28,6 +31,7 @@ export default function Header() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [mounted, setMounted] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const handledRefreshErrorRef = useRef<boolean>(false);
 
   const isAuthModalOpen = useUiStore((state) => state.isAuthModalOpen);
   const setAuthModalOpen = useUiStore((state) => state.setAuthModalOpen);
@@ -37,9 +41,42 @@ export default function Header() {
   const setCartOpen = useCartStore((state) => state.setCartOpen);
   const totalCartCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  const fetchWallet = useWalletStore((state) => state.fetchWallet);
+  const resetWallet = useWalletStore((state) => state.resetWallet);
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Clear cached wallet balances when the user signs out or session ends
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      handledRefreshErrorRef.current = false;
+      resetWallet();
+    }
+  }, [status, resetWallet]);
+
+  // Sign out stale sessions whose access token expired and cannot be refreshed
+  useEffect(() => {
+    if ((session as { error?: string } | null)?.error === "RefreshAccessTokenError" && !handledRefreshErrorRef.current) {
+      handledRefreshErrorRef.current = true;
+      setDropdownOpen(false);
+      resetWallet();
+      signOut({ redirect: false });
+    }
+  }, [session, resetWallet]);
+
+  // Fetch or reuse cached wallet balances whenever the user opens the account dropdown
+  useEffect(() => {
+    if (dropdownOpen && session?.user) {
+      const ownerKey =
+        (session.user as { id?: string }).id ||
+        session.user.email ||
+        session.user.name ||
+        null;
+      fetchWallet({ ownerKey });
+    }
+  }, [dropdownOpen, session?.user, fetchWallet]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,18 +108,18 @@ export default function Header() {
   return (
     <>
       <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-orange-100/80 shadow-xs transition-all">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           
           {/* Left: QuickBite Brand Logo */}
           <Link
             href="/"
-            className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
+            className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink group focus:outline-none"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center shadow-md shadow-orange-500/20 group-hover:scale-105 transition-transform duration-200">
-              <Utensils className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center shadow-md shadow-orange-500/20 group-hover:scale-105 transition-transform duration-200 shrink-0">
+              <Utensils className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
             </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-orange-600 via-orange-500 to-red-500">
+            <div className="flex flex-col min-w-0">
+              <span className="text-base sm:text-xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-orange-600 via-orange-500 to-red-500 truncate">
                 QuickBite
               </span>
               <span className="text-[10px] font-semibold text-orange-400 tracking-wider uppercase -mt-1 hidden sm:block">
@@ -116,13 +153,14 @@ export default function Header() {
           </form>
 
           {/* Right: Actions & User Navigation */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             
             {/* Nearby Restaurants Button */}
             <Link
               href="/nearby"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-bold text-orange-700 bg-orange-50 hover:bg-orange-100 rounded-full border border-orange-200/80 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-3 sm:py-2 text-xs sm:text-sm font-bold text-orange-700 bg-orange-50 hover:bg-orange-100 rounded-full border border-orange-200/80 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
               title="Quán gần bạn"
+              aria-label="Quán gần bạn"
             >
               <MapPin className="w-4 h-4 text-orange-600 animate-bounce" />
               <span className="hidden sm:inline">Gần bạn</span>
@@ -131,8 +169,9 @@ export default function Header() {
             {/* Mobile Search Button */}
             <Link
               href="/search"
-              className="p-2.5 md:hidden text-slate-700 hover:text-orange-500 bg-slate-50 hover:bg-orange-50 rounded-full border border-slate-200/80 transition-colors"
+              className="p-2 md:hidden text-slate-700 hover:text-orange-500 bg-slate-50 hover:bg-orange-50 rounded-full border border-slate-200/80 transition-colors"
               title="Tìm kiếm"
+              aria-label="Tìm kiếm"
             >
               <Search className="w-4 h-4" />
             </Link>
@@ -141,7 +180,7 @@ export default function Header() {
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              className="relative p-2.5 text-slate-700 hover:text-orange-500 bg-slate-50 hover:bg-orange-50 rounded-full border border-slate-200/80 hover:border-orange-200 transition-colors focus:outline-none group cursor-pointer"
+              className="relative p-2 sm:p-2.5 text-slate-700 hover:text-orange-500 bg-slate-50 hover:bg-orange-50 rounded-full border border-slate-200/80 hover:border-orange-200 transition-colors focus:outline-none group cursor-pointer"
               title="Giỏ hàng"
               aria-label="Mở giỏ hàng"
             >
@@ -155,12 +194,16 @@ export default function Header() {
 
             {/* User Profile / Auth State */}
             {status === "loading" ? (
-              <div className="w-28 h-9 bg-slate-100 animate-pulse rounded-full" />
+              <div className="w-10 sm:w-28 h-9 bg-slate-100 animate-pulse rounded-full" />
             ) : session?.user ? (
               <div className="relative" ref={dropdownRef}>
                 <button
+                  type="button"
                   onClick={() => setDropdownOpen(!dropdownOpen)}
-                  className="flex items-center gap-2 p-1.5 pr-3 rounded-full hover:bg-orange-50/80 border border-transparent hover:border-orange-200 transition-all focus:outline-none cursor-pointer"
+                  aria-expanded={dropdownOpen}
+                  aria-haspopup="menu"
+                  aria-label="Mở menu tài khoản"
+                  className="flex items-center gap-1 sm:gap-2 p-1 sm:p-1.5 sm:pr-3 rounded-full hover:bg-orange-50/80 border border-transparent hover:border-orange-200 transition-all focus:outline-none cursor-pointer"
                 >
                   {session.user.image ? (
                     <img
@@ -181,7 +224,7 @@ export default function Header() {
 
                 {/* User Dropdown Menu */}
                 {dropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-orange-100 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-72 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-xl border border-orange-100 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                     <div className="px-4 py-2.5 border-b border-slate-100">
                       <p className="text-xs font-medium text-slate-400">Đã đăng nhập với tư cách</p>
                       <p className="text-sm font-bold text-slate-800 truncate">{userName}</p>
@@ -189,6 +232,8 @@ export default function Header() {
                         <p className="text-xs text-slate-500 truncate">{userEmail}</p>
                       )}
                     </div>
+
+                    <UserWalletSummaryCard />
 
                     <div className="py-1">
                       <Link
@@ -198,6 +243,14 @@ export default function Header() {
                       >
                         <ShoppingBag className="w-4 h-4 text-orange-500" />
                         <span>Đơn hàng của tôi</span>
+                      </Link>
+                      <Link
+                        href="/transactions"
+                        onClick={() => setDropdownOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:text-orange-600 hover:bg-orange-50 transition-colors"
+                      >
+                        <Receipt className="w-4 h-4 text-orange-500" />
+                        <span>Lịch sử thanh toán</span>
                       </Link>
 
                       <Link
@@ -226,6 +279,7 @@ export default function Header() {
                       <button
                         onClick={() => {
                           setDropdownOpen(false);
+                          resetWallet();
                           signOut({ callbackUrl: "/" });
                         }}
                         className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
@@ -248,7 +302,7 @@ export default function Header() {
 
                 <button
                   onClick={() => setAuthModalOpen(true, "login")}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white text-sm font-bold rounded-full shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white text-xs sm:text-sm font-bold rounded-full shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Đăng nhập</span>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, use } from 'react';
+import React, { useEffect, useRef, useState, use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -28,11 +28,13 @@ import {
   RotateCcw,
   AlertTriangle,
   Star,
+  Wallet,
 } from 'lucide-react';
 import { OrderDto, OrderStatus, PaymentDto, DeliveryAddress } from '@/src/types/order.type';
 import { getOrderById, cancelOrder } from '@/src/lib/api/order';
 import { getPaymentByOrderId } from '@/src/lib/api/payment';
 import { checkOrderReviewed } from '@/src/lib/api/review';
+import { useWalletStore } from '@/src/store/wallet.store';
 import { useToast } from '@/src/components/shared/ToastProvider';
 import OrderStatusStepper from '@/src/components/shared/OrderStatusStepper';
 import UpdateAddressModal from '@/src/components/shared/UpdateAddressModal';
@@ -60,6 +62,8 @@ export default function OrderDetailPage({ params }: PageProps) {
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const refreshWallet = useWalletStore((state) => state.refreshWallet);
+  const walletSyncedRef = useRef(false);
 
   // Fetch Order Data & Payment Info & Review Status
   const loadOrder = async (isManualRefresh = false) => {
@@ -76,10 +80,11 @@ export default function OrderDetailPage({ params }: PageProps) {
       }
       setOrder(data);
 
-      const orderStatusLower = data.status?.toLowerCase() || '';
+      const orderStatusLower = (data.status || '').toLowerCase().trim();
+      const prePaymentStatuses = ['draft', 'pending', 'submitted', 'waitinginventory', 'waitingstock'];
 
-      // Check and fetch payment session if waiting for payment
-      if (orderStatusLower === 'waitingpayment' || orderStatusLower === 'pending' || orderStatusLower === 'draft') {
+      // Fetch payment info only after the order leaves pre-payment Saga states
+      if (authStatus === 'authenticated' && !prePaymentStatuses.includes(orderStatusLower)) {
         const paymentData = await getPaymentByOrderId(orderId);
         if (paymentData) {
           setPayment(paymentData);
@@ -107,6 +112,72 @@ export default function OrderDetailPage({ params }: PageProps) {
   useEffect(() => {
     loadOrder();
   }, [orderId, session?.accessToken, authStatus]);
+
+  // Auto-poll order & payment state for async wallet deduction or refund processing
+  useEffect(() => {
+    if (!order || authStatus !== 'authenticated') return;
+
+    const statusLower = (order.status || '').toLowerCase().trim();
+    const prePaymentStatuses = ['draft', 'pending', 'submitted', 'waitinginventory', 'waitingstock'];
+    const isTransitionalPrePayment = ['pending', 'submitted', 'waitinginventory', 'waitingstock'].includes(
+      statusLower
+    );
+    const effectiveMethod = (order.paymentMethod || payment?.method || '').toUpperCase();
+    const isWalletWaiting = statusLower === 'waitingpayment' && effectiveMethod === 'WALLET';
+    const isRefundingFlow =
+      statusLower === 'refunding' ||
+      (order.paymentRefundStatus || '').toUpperCase() === 'PENDING';
+
+    if (!isTransitionalPrePayment && !isWalletWaiting && !isRefundingFlow) return;
+
+    let attempts = 0;
+    const maxAttempts = 8;
+    const intervalMs = isTransitionalPrePayment || isWalletWaiting ? 2000 : 2500;
+
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const latestOrder = await getOrderById(orderId);
+        if (latestOrder) {
+          setOrder(latestOrder);
+          const latestStatusLower = (latestOrder.status || '').toLowerCase().trim();
+          if (!prePaymentStatuses.includes(latestStatusLower)) {
+            const latestPayment = await getPaymentByOrderId(orderId);
+            if (latestPayment) {
+              setPayment(latestPayment);
+            }
+          }
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+
+      if (attempts >= maxAttempts) {
+        clearInterval(timer);
+      }
+    }, intervalMs);
+
+    return () => clearInterval(timer);
+  }, [order?.status, order?.paymentMethod, order?.paymentRefundStatus, payment?.method, orderId, authStatus]);
+
+  // Refresh wallet balance once after a WALLET payment or refund settles
+  useEffect(() => {
+    if (!order || authStatus !== 'authenticated' || walletSyncedRef.current) return;
+
+    const statusLower = (order.status || '').toLowerCase().trim();
+    const effectiveMethod = (order.paymentMethod || payment?.method || '').toUpperCase();
+    const isWalletSettled =
+      effectiveMethod === 'WALLET' &&
+      (['confirmed', 'preparing', 'delivering', 'delivered', 'completed', 'refunded'].includes(
+        statusLower
+      ) ||
+        (order.paymentRefundStatus || '').toUpperCase() === 'REFUNDED');
+
+    if (isWalletSettled) {
+      walletSyncedRef.current = true;
+      refreshWallet();
+    }
+  }, [order?.status, order?.paymentMethod, order?.paymentRefundStatus, payment?.method, authStatus, refreshWallet]);
 
   const getStatusBadge = (status?: OrderStatus | string) => {
     const s = status?.toLowerCase() || '';
@@ -164,6 +235,14 @@ export default function OrderDetailPage({ params }: PageProps) {
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
           Giao hàng thành công
+        </span>
+      );
+    }
+    if (s === 'refunding') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+          <RotateCcw className="w-3.5 h-3.5 text-amber-600 animate-spin" />
+          Đang hoàn tiền
         </span>
       );
     }
@@ -236,7 +315,8 @@ export default function OrderDetailPage({ params }: PageProps) {
     if (order) {
       setOrder({
         ...order,
-        status: 'Refunded',
+        status: 'Refunding',
+        paymentRefundStatus: 'PENDING',
       });
     }
   };
@@ -289,6 +369,10 @@ export default function OrderDetailPage({ params }: PageProps) {
 
   const statusLower = (order.status || '').toLowerCase().trim();
   const isWaitingPayment = statusLower === 'waitingpayment';
+  const effectivePaymentMethod = (order.paymentMethod || payment?.method || 'MOCK_PAYMENT').toUpperCase();
+  const isWalletPayment = effectivePaymentMethod === 'WALLET';
+  const refundStatusUpper = (order.paymentRefundStatus || '').toUpperCase();
+  const paymentStatusUpper = (payment?.status || '').toUpperCase();
 
   // Rules for available actions
   const canUpdateAddress = ['draft', 'waitingpayment', 'pending', 'submitted', 'confirmed'].includes(statusLower);
@@ -442,30 +526,47 @@ export default function OrderDetailPage({ params }: PageProps) {
               <div className="mt-6 bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border border-amber-300 rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in slide-in-from-top-2">
                 <div className="flex items-start gap-3.5">
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-orange-500/25 mt-0.5">
-                    <CreditCard className="w-6 h-6" />
+                    {isWalletPayment ? (
+                      <Wallet className="w-6 h-6" />
+                    ) : (
+                      <CreditCard className="w-6 h-6" />
+                    )}
                   </div>
                   <div>
                     <h4 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
-                      <span>Đơn hàng đang chờ thanh toán</span>
+                      <span>
+                        {isWalletPayment
+                          ? 'Đang trừ tiền từ tài khoản của bạn'
+                          : 'Đơn hàng đang chờ thanh toán'}
+                      </span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-extrabold">
                         {Number(totalAmount).toLocaleString('vi-VN')}đ
                       </span>
                     </h4>
                     <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      Vui lòng hoàn tất thanh toán trên Cổng thanh toán Sandbox để nhà hàng tiếp nhận và chuẩn bị món ăn cho bạn.
+                      {isWalletPayment
+                        ? 'Hệ thống đang tự động xác nhận và trừ tiền từ số dư tài khoản. Trang sẽ tự cập nhật sau giây lát.'
+                        : 'Vui lòng hoàn tất thanh toán trên Cổng thanh toán Sandbox để nhà hàng tiếp nhận và chuẩn bị món ăn cho bạn.'}
                     </p>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleProceedToPayment}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white text-xs font-black rounded-2xl shadow-lg shadow-orange-500/30 active:scale-98 transition-all shrink-0 cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Thanh toán ngay</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                {isWalletPayment ? (
+                  <div className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white/80 border border-amber-200 text-amber-800 text-xs font-black shrink-0">
+                    <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+                    <span>Đang xử lý...</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleProceedToPayment}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white text-xs font-black rounded-2xl shadow-lg shadow-orange-500/30 active:scale-98 transition-all shrink-0 cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Thanh toán ngay</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -526,27 +627,86 @@ export default function OrderDetailPage({ params }: PageProps) {
                   <CreditCard className="w-3.5 h-3.5 text-orange-500" />
                   <span>Phương thức thanh toán</span>
                 </h3>
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-800">Mock Payment</span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200">
-                      🧪 Sandbox
-                    </span>
+                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      {isWalletPayment ? (
+                        <>
+                          <Wallet className="w-4 h-4 text-orange-600" />
+                          <span className="text-xs font-bold text-slate-800">
+                            Tiền trong tài khoản
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-xs font-bold text-slate-800">Thẻ Mock</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200">
+                            Sandbox
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    {isWaitingPayment ? (
+                      isWalletPayment ? (
+                        <span className="text-xs font-bold text-amber-700">
+                          Đang xử lý thanh toán
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleProceedToPayment}
+                          className="text-xs font-bold text-orange-600 hover:text-orange-700 underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>Chưa thanh toán (Thanh toán ngay)</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      )
+                    ) : statusLower === 'refunded' || refundStatusUpper === 'REFUNDED' ? (
+                      <span className="text-xs font-bold text-purple-700">
+                        Đã hoàn tiền
+                      </span>
+                    ) : statusLower === 'refunding' || refundStatusUpper === 'PENDING' ? (
+                      <span className="text-xs font-bold text-amber-700">
+                        Đang hoàn tiền
+                      </span>
+                    ) : refundStatusUpper === 'FAILED' ? (
+                      <span className="text-xs font-bold text-red-600">
+                        Hoàn tiền thất bại
+                      </span>
+                    ) : paymentStatusUpper === 'FAILED' ? (
+                      <span className="text-xs font-bold text-red-600">
+                        Thanh toán thất bại
+                      </span>
+                    ) : (
+                      <span className="text-xs font-bold text-emerald-600">
+                        {isWalletPayment ? 'Đã trừ từ số dư' : 'Đã thanh toán'}
+                      </span>
+                    )}
                   </div>
-                  {isWaitingPayment ? (
-                    <button
-                      type="button"
-                      onClick={handleProceedToPayment}
-                      className="text-xs font-bold text-orange-600 hover:text-orange-700 underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Chưa thanh toán (Thanh toán ngay)</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </button>
-                  ) : (
-                    <span className="text-xs font-bold text-emerald-600">
-                      Đã thanh toán (Mock)
-                    </span>
-                  )}
+
+                  {/* Refund details & transaction history link for paid/cancelled/refunded orders */}
+                  {(refundStatusUpper && refundStatusUpper !== 'NONE') ||
+                  statusLower === 'refunded' ||
+                  statusLower === 'refunding' ? (
+                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                      <span className="text-slate-600 font-medium">
+                        {refundStatusUpper === 'FAILED'
+                          ? order.refundFailureReason || 'Không thể hoàn tiền tự động, vui lòng liên hệ hỗ trợ.'
+                          : refundStatusUpper === 'REFUNDED' || statusLower === 'refunded'
+                          ? isWalletPayment
+                            ? 'Tiền đã được hoàn lại vào số dư tài khoản của bạn.'
+                            : 'Giao dịch hoàn tiền đã được xác nhận.'
+                          : 'Hệ thống đang tự động xử lý hoàn tiền cho đơn hàng này.'}
+                      </span>
+                      <Link
+                        href="/transactions"
+                        className="font-bold text-orange-600 hover:text-orange-700 underline shrink-0"
+                      >
+                        Xem lịch sử thanh toán
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
               </div>
 

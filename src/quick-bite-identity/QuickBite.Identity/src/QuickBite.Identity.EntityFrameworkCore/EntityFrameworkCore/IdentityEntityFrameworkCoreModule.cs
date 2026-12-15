@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using QuickBite.Identity.Wallets;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore.PostgreSql;
@@ -35,6 +36,8 @@ public class IdentityEntityFrameworkCoreModule : AbpModule
                 /* Remove "includeAllEntities: true" to create
                  * default repositories only for aggregate roots */
             options.AddDefaultRepositories(includeAllEntities: true);
+            options.AddRepository<UserWallet, EfCoreUserWalletRepository>();
+            options.AddRepository<WalletTransaction, EfCoreWalletTransactionRepository>();
         });
 
         Configure<AbpDbContextOptions>(options =>

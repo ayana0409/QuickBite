@@ -19,6 +19,9 @@ public class CreateOrderDto
 
     public double? DeliveryLongitude { get; set; }
 
+    [MaxLength(32)]
+    public string? PaymentMethod { get; set; } = "MOCK_PAYMENT";
+
     [Required]
     [MinLength(1)]
     public List<CreateOrderItemDto> Items { get; set; } = [];

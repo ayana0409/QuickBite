@@ -23,8 +23,12 @@ import {
   Clock,
   Route,
   Navigation,
+  Wallet,
 } from 'lucide-react';
 import { useCartStore } from '@/src/store/cart.store';
+import { useWalletStore } from '@/src/store/wallet.store';
+import { isWalletFrozen } from '@/src/lib/api/identity';
+import { PaymentMethodType } from '@/src/types/order.type';
 import { useToast } from '@/src/components/shared/ToastProvider';
 import DeliveryAddressModal from '@/src/components/shared/DeliveryAddressModal';
 import AuthModal from '@/src/components/shared/AuthModal';
@@ -50,6 +54,19 @@ export default function CheckoutPage() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [restaurantDetail, setRestaurantDetail] = useState<RestaurantDetail | null>(null);
   const [isLoadingRestaurant, setIsLoadingRestaurant] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('MOCK_PAYMENT');
+
+  const creditBalance = useWalletStore((state) => state.creditBalance);
+  const walletStatus = useWalletStore((state) => state.walletStatus);
+  const isLoadingWallet = useWalletStore((state) => state.isLoading);
+  const fetchWallet = useWalletStore((state) => state.fetchWallet);
+
+  useEffect(() => {
+    if (authStatus === 'authenticated' && session?.user) {
+      const ownerKey = session.user.id || session.user.email || 'authenticated';
+      fetchWallet({ ownerKey });
+    }
+  }, [authStatus, session?.user, fetchWallet]);
 
   const items = useCartStore((state) => state.items);
   const restaurantId = useCartStore((state) => state.restaurantId);
@@ -158,12 +175,28 @@ export default function CheckoutPage() {
   // Price calculations
   const subtotal = items.reduce((sum, item) => sum + item.totalItemPrice, 0);
   const totalAmount = subtotal + deliveryFee;
+  const normalizedBalance = creditBalance ?? 0;
+  const walletFrozen = isWalletFrozen(walletStatus);
+  const hasEnoughWalletBalance = creditBalance !== null && normalizedBalance >= subtotal;
+  const walletUnavailable =
+    authStatus === 'authenticated' && (walletFrozen || !hasEnoughWalletBalance);
 
   const handlePlaceOrder = async () => {
     // 1. Check Authentication
     if (authStatus !== 'authenticated' || !session) {
       setAuthModalOpen(true);
       return;
+    }
+
+    if (paymentMethod === 'WALLET') {
+      if (walletFrozen) {
+        toastWarning('Tài khoản thanh toán của bạn đang bị tạm khóa. Vui lòng chọn phương thức khác.');
+        return;
+      }
+      if (!hasEnoughWalletBalance) {
+        toastWarning('Số dư tài khoản không đủ để thanh toán đơn hàng này.');
+        return;
+      }
     }
 
     // 2. Check Items & Restaurant
@@ -201,6 +234,7 @@ export default function CheckoutPage() {
     try {
       const payload = {
         restaurantId,
+        paymentMethod,
         deliveryAddress: {
           receiverName: deliveryAddress.receiverName,
           phoneNumber: deliveryAddress.phoneNumber,
@@ -545,24 +579,105 @@ export default function CheckoutPage() {
                 <span>Phương thức thanh toán</span>
               </h2>
 
-              {/* Mock Payment Method Option (Selected) */}
-              <div className="p-4 rounded-2xl border-2 border-orange-500 bg-orange-50/30 flex items-start gap-3.5 relative">
-                <div className="w-5 h-5 rounded-full border-2 border-orange-500 flex items-center justify-center shrink-0 mt-0.5 bg-white">
-                  <div className="w-2.5 h-2.5 rounded-full bg-orange-500" />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-black text-slate-900">Mock Payment</span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
-                      🧪 Thanh toán giả lập
-                    </span>
+              <div className="space-y-3">
+                {/* Account Balance (WALLET) Option */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!walletUnavailable) {
+                      setPaymentMethod('WALLET');
+                    }
+                  }}
+                  disabled={walletUnavailable}
+                  className={`w-full text-left p-4 rounded-2xl border-2 flex items-start gap-3.5 transition-all ${
+                    paymentMethod === 'WALLET'
+                      ? 'border-orange-500 bg-orange-50/40'
+                      : walletUnavailable
+                      ? 'border-slate-200 bg-slate-50/80 opacity-75 cursor-not-allowed'
+                      : 'border-slate-200 hover:border-orange-300 bg-white cursor-pointer'
+                  }`}
+                >
+                  <div
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 bg-white ${
+                      paymentMethod === 'WALLET' ? 'border-orange-500' : 'border-slate-300'
+                    }`}
+                  >
+                    {paymentMethod === 'WALLET' && (
+                      <div className="w-2.5 h-2.5 rounded-full bg-orange-500" />
+                    )}
                   </div>
-                  <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                    Đây là môi trường thử nghiệm. Hệ thống sẽ tự động xác nhận thanh toán giả lập
-                    ngay sau khi bạn bấm đặt hàng mà không phát sinh chi phí thực tế.
-                  </p>
-                </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <Wallet className="w-4 h-4 text-orange-600 shrink-0" />
+                        <span className="text-sm font-black text-slate-900">
+                          Tiền trong tài khoản
+                        </span>
+                      </div>
+                      {authStatus === 'authenticated' && (
+                        <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-lg">
+                          {isLoadingWallet
+                            ? 'Đang tải số dư...'
+                            : `Số dư: ${normalizedBalance.toLocaleString('vi-VN')}đ`}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                      Thanh toán trực tiếp bằng số dư tài khoản QuickBite. Hệ thống sẽ trừ tiền ngay khi xác nhận đơn.
+                    </p>
+
+                    {authStatus === 'authenticated' && walletFrozen && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Tài khoản thanh toán đang bị tạm khóa</span>
+                      </div>
+                    )}
+
+                    {authStatus === 'authenticated' && !walletFrozen && !hasEnoughWalletBalance && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          Số dư chưa đủ (cần tối thiểu {subtotal.toLocaleString('vi-VN')}đ tiền món)
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </button>
+
+                {/* Mock Card Payment Option */}
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('MOCK_PAYMENT')}
+                  className={`w-full text-left p-4 rounded-2xl border-2 flex items-start gap-3.5 transition-all cursor-pointer ${
+                    paymentMethod === 'MOCK_PAYMENT'
+                      ? 'border-orange-500 bg-orange-50/40'
+                      : 'border-slate-200 hover:border-orange-300 bg-white'
+                  }`}
+                >
+                  <div
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 bg-white ${
+                      paymentMethod === 'MOCK_PAYMENT' ? 'border-orange-500' : 'border-slate-300'
+                    }`}
+                  >
+                    {paymentMethod === 'MOCK_PAYMENT' && (
+                      <div className="w-2.5 h-2.5 rounded-full bg-orange-500" />
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-black text-slate-900">Thẻ Mock (Sandbox)</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                        Thử nghiệm
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                      Thanh toán qua cổng thẻ giả lập để kiểm tra quy trình xác nhận và hoàn tiền.
+                    </p>
+                  </div>
+                </button>
               </div>
             </div>
 
@@ -578,7 +693,7 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={handlePlaceOrder}
-              disabled={isSubmitting}
+              disabled={isSubmitting || (paymentMethod === 'WALLET' && walletUnavailable)}
               className="w-full flex items-center justify-center gap-3 py-4 px-6 rounded-2xl font-black text-base text-white bg-gradient-to-r from-orange-500 via-orange-600 to-red-600 hover:from-orange-600 hover:to-red-700 shadow-xl shadow-orange-500/30 hover:shadow-orange-500/40 active:scale-98 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {isSubmitting ? (

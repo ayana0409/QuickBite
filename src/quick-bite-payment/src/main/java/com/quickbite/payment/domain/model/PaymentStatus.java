@@ -5,7 +5,11 @@ package com.quickbite.payment.domain.model;
  */
 public enum PaymentStatus {
     PENDING,
+    PROCESSING,
     SUCCESS,
     FAILED,
-    REFUNDED
+    CANCELLED,
+    REFUND_PENDING,
+    REFUNDED,
+    REFUND_FAILED
 }

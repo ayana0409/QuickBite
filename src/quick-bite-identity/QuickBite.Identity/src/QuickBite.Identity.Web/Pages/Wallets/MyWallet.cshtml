@@ -1,0 +1,463 @@
+@page "/my-wallet"
+@using System.Text.Json
+@using QuickBite.Identity.Wallets
+@model QuickBite.Identity.Web.Pages.Wallets.MyWalletModel
+
+<link rel="stylesheet" href="/css/wallet.css" />
+
+@{
+    var wallet = Model.Wallet;
+    var policy = wallet.ConversionPolicy;
+    var isFrozen = wallet.Status == WalletStatus.Frozen;
+    var anyConversionEnabled = policy.EnableCreditToPoint || policy.EnablePointToCredit;
+}
+
+<div class="container wallet-page">
+    <div class="wallet-page-header">
+        <div>
+            <h2 class="wallet-page-title">My wallet</h2>
+            <p class="wallet-page-subtitle">View your credit and loyalty point balances, convert assets, and review your ledger.</p>
+        </div>
+
+        <div>
+            @if (isFrozen)
+            {
+                <span class="wallet-status-pill wallet-status-frozen">
+                    <span class="wallet-status-dot" aria-hidden="true"></span>Frozen
+                </span>
+            }
+            else
+            {
+                <span class="wallet-status-pill wallet-status-active">
+                    <span class="wallet-status-dot" aria-hidden="true"></span>Active
+                </span>
+            }
+        </div>
+    </div>
+
+    @if (isFrozen)
+    {
+        <div class="wallet-freeze-banner" role="alert">
+            <div class="wallet-freeze-banner-title">
+                <i class="fas fa-snowflake me-2" aria-hidden="true"></i>Your wallet is currently frozen
+            </div>
+            <div class="small">
+                Deductions and conversions are temporarily disabled. Please contact support for assistance.
+                @if (!string.IsNullOrWhiteSpace(wallet.FreezeReason))
+                {
+                    <div class="mt-1"><strong>Reason:</strong> @wallet.FreezeReason</div>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- 2 KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="wallet-kpi-card">
+                <div>
+                    <p class="wallet-kpi-label">Credit balance</p>
+                    <p class="wallet-kpi-value">@wallet.CreditBalance.ToString("#,##0.##") <span class="fs-6 fw-normal text-muted">@wallet.Currency</span></p>
+                </div>
+                <p class="wallet-kpi-meta">Available across all Quick Universe services</p>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="wallet-kpi-card">
+                <div>
+                    <p class="wallet-kpi-label">Loyalty points</p>
+                    <p class="wallet-kpi-value">@wallet.PointBalance.ToString("#,##0") <span class="fs-6 fw-normal text-muted">pts</span></p>
+                </div>
+                <p class="wallet-kpi-meta wallet-num">
+                    @if (policy.EnableCreditToPoint)
+                    {
+                        <span>Rate: @policy.CreditToPointRate.ToString("#,##0.##") @wallet.Currency = 1 pt</span>
+                    }
+                    else
+                    {
+                        <span>Earned from eligible purchases</span>
+                    }
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Asset Conversion Card -->
+    @if (anyConversionEnabled && !isFrozen)
+    {
+        <div class="card mb-4">
+            <div class="card-header py-3">Convert balance</div>
+            <div class="card-body p-4">
+                <form method="post" asp-page-handler="Convert" id="myConvertForm" class="row g-3 align-items-end">
+                    <input type="hidden" id="convertIdempotencyKey" name="ConvertIdempotencyKey" />
+
+                    <div class="col-md-4">
+                        <label for="convertDirection" class="form-label small">Conversion direction</label>
+                        <select id="convertDirection" name="ConvertDirection" class="form-select">
+                            @if (policy.EnableCreditToPoint)
+                            {
+                                <option value="@WalletConversionDirection.CreditToPoint" selected="@(Model.ConvertDirection == WalletConversionDirection.CreditToPoint)">
+                                    Credit (@wallet.Currency) to Points
+                                </option>
+                            }
+                            @if (policy.EnablePointToCredit)
+                            {
+                                <option value="@WalletConversionDirection.PointToCredit" selected="@(Model.ConvertDirection == WalletConversionDirection.PointToCredit)">
+                                    Points to Credit (@wallet.Currency)
+                                </option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="convertAmountInput" class="form-label small" id="convertAmountLabel">Amount</label>
+                        <input type="number"
+                               id="convertAmountInput"
+                               name="ConvertAmount"
+                               class="form-control wallet-num"
+                               required
+                               min="1"
+                               step="1"
+                               placeholder="Enter amount to convert" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-primary w-100" id="btnSubmitConvert">
+                            <i class="fas fa-exchange-alt me-1" aria-hidden="true"></i>Convert now
+                        </button>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="wallet-preview-box d-none" id="conversionPreviewBox" aria-live="polite">
+                            <div class="row g-2 small">
+                                <div class="col-md-4">
+                                    <span class="text-muted">Will deduct:</span>
+                                    <strong class="ms-1 wallet-num text-white" id="previewDeduct">—</strong>
+                                </div>
+                                <div class="col-md-4">
+                                    <span class="text-muted">You receive:</span>
+                                    <strong class="ms-1 wallet-num text-success" id="previewReceive">—</strong>
+                                </div>
+                                <div class="col-md-4">
+                                    <span class="text-muted">Untouched remainder:</span>
+                                    <strong class="ms-1 wallet-num text-white" id="previewRemainder">—</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+
+    <!-- Personal Ledger -->
+    <div class="card">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <span>Transaction history</span>
+            <span class="small text-muted wallet-num">@Model.TotalCount.ToString("#,##0") entries</span>
+        </div>
+
+        <div class="card-body p-4">
+            <form method="get" class="row g-3 align-items-end mb-4">
+                <div class="col-md-3">
+                    <label for="myFilterAsset" class="form-label small">Asset</label>
+                    <select id="myFilterAsset" name="AssetType" class="form-select">
+                        <option value="">All assets</option>
+                        <option value="@WalletAssetType.Credit" selected="@(Model.AssetType == WalletAssetType.Credit)">Credit</option>
+                        <option value="@WalletAssetType.Point" selected="@(Model.AssetType == WalletAssetType.Point)">Point</option>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="myFilterType" class="form-label small">Transaction type</label>
+                    <select id="myFilterType" name="TransactionType" class="form-select">
+                        <option value="">All types</option>
+                        <option value="@WalletTransactionType.TopUp" selected="@(Model.TransactionType == WalletTransactionType.TopUp)">TopUp</option>
+                        <option value="@WalletTransactionType.Reward" selected="@(Model.TransactionType == WalletTransactionType.Reward)">Reward</option>
+                        <option value="@WalletTransactionType.Deduct" selected="@(Model.TransactionType == WalletTransactionType.Deduct)">Deduct</option>
+                        <option value="@WalletTransactionType.Refund" selected="@(Model.TransactionType == WalletTransactionType.Refund)">Refund</option>
+                        <option value="@WalletTransactionType.ConvertOut" selected="@(Model.TransactionType == WalletTransactionType.ConvertOut)">ConvertOut</option>
+                        <option value="@WalletTransactionType.ConvertIn" selected="@(Model.TransactionType == WalletTransactionType.ConvertIn)">ConvertIn</option>
+                        <option value="@WalletTransactionType.AdminAdjust" selected="@(Model.TransactionType == WalletTransactionType.AdminAdjust)">AdminAdjust</option>
+                    </select>
+                </div>
+
+                <div class="col-md-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary px-4">Filter</button>
+                    <a href="/my-wallet" class="btn btn-outline-secondary">Reset</a>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Time (UTC)</th>
+                            <th>Type</th>
+                            <th class="text-end">Amount</th>
+                            <th class="text-end">Balance after</th>
+                            <th>Reference</th>
+                            <th class="text-end">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Transactions.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center py-5 text-muted">
+                                    No wallet transactions found.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var tx in Model.Transactions)
+                            {
+                                var txClass = tx.TransactionType switch
+                                {
+                                    WalletTransactionType.TopUp => "tx-topup",
+                                    WalletTransactionType.Reward => "tx-reward",
+                                    WalletTransactionType.Refund => "tx-refund",
+                                    WalletTransactionType.Deduct => "tx-deduct",
+                                    WalletTransactionType.ConvertOut => "tx-convert",
+                                    WalletTransactionType.ConvertIn => "tx-convert",
+                                    _ => "tx-adjust"
+                                };
+                                var isIn = tx.Direction == WalletTransactionDirection.In;
+                                var unit = tx.AssetType == WalletAssetType.Credit ? wallet.Currency : "pts";
+                                var txPayload = JsonSerializer.Serialize(new
+                                {
+                                    id = tx.Id,
+                                    type = tx.TransactionType.ToString(),
+                                    asset = tx.AssetType.ToString(),
+                                    direction = tx.Direction.ToString(),
+                                    amount = (isIn ? "+" : "-") + tx.Amount.ToString("#,##0.##") + " " + unit,
+                                    balanceBefore = tx.BalanceBefore.ToString("#,##0.##") + " " + unit,
+                                    balanceAfter = tx.BalanceAfter.ToString("#,##0.##") + " " + unit,
+                                    reference = string.IsNullOrWhiteSpace(tx.ReferenceId) ? "—" : $"{tx.ReferenceType}: {tx.ReferenceId}",
+                                    reason = string.IsNullOrWhiteSpace(tx.Reason) ? "—" : tx.Reason,
+                                    creationTime = tx.CreationTime.ToString("yyyy-MM-dd HH:mm:ss") + " UTC"
+                                });
+
+                                <tr>
+                                    <td class="wallet-num small text-muted">@tx.CreationTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="wallet-tx-badge @txClass">@tx.TransactionType</span>
+                                            <span class="wallet-asset-pill">@tx.AssetType</span>
+                                        </div>
+                                    </td>
+                                    <td class="text-end @(isIn ? "wallet-amount-in" : "wallet-amount-out")">
+                                        @(isIn ? "+" : "-")@tx.Amount.ToString("#,##0.##") @unit
+                                    </td>
+                                    <td class="text-end wallet-num fw-semibold">
+                                        @tx.BalanceAfter.ToString("#,##0.##") @unit
+                                    </td>
+                                    <td class="small text-muted">
+                                        @(string.IsNullOrWhiteSpace(tx.ReferenceId) ? "—" : $"{tx.ReferenceType}: {tx.ReferenceId}")
+                                    </td>
+                                    <td class="text-end">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#myTxModal"
+                                                data-tx="@txPayload"
+                                                aria-label="View transaction @tx.Id details">
+                                            Details
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                <nav class="mt-4" aria-label="My wallet transactions pagination">
+                    <ul class="pagination wallet-pagination justify-content-center mb-0">
+                        <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-page="./MyWallet"
+                               asp-route-currentpage="@(Model.CurrentPage - 1)"
+                               asp-route-assettype="@Model.AssetType"
+                               asp-route-transactiontype="@Model.TransactionType">Previous</a>
+                        </li>
+
+                        @for (var i = 1; i <= Model.TotalPages; i++)
+                        {
+                            <li class="page-item @(i == Model.CurrentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-page="./MyWallet"
+                                   asp-route-currentpage="@i"
+                                   asp-route-assettype="@Model.AssetType"
+                                   asp-route-transactiontype="@Model.TransactionType">@i</a>
+                            </li>
+                        }
+
+                        <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-page="./MyWallet"
+                               asp-route-currentpage="@(Model.CurrentPage + 1)"
+                               asp-route-assettype="@Model.AssetType"
+                               asp-route-transactiontype="@Model.TransactionType">Next</a>
+                        </li>
+                    </ul>
+                </nav>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- End-User Transaction Detail Modal (no internal audit keys exposed) -->
+<div class="modal fade wallet-modal" id="myTxModal" tabindex="-1" aria-labelledby="myTxModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="myTxModalTitle">Transaction details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="wallet-kv-grid">
+                    <div class="wallet-kv-item is-full">
+                        <div class="wallet-kv-label">Transaction ID</div>
+                        <div id="myTxId" class="wallet-kv-val wallet-mono"></div>
+                    </div>
+                    <div class="wallet-kv-item">
+                        <div class="wallet-kv-label">Type</div>
+                        <div id="myTxType" class="wallet-kv-val"></div>
+                    </div>
+                    <div class="wallet-kv-item">
+                        <div class="wallet-kv-label">Amount</div>
+                        <div id="myTxAmount" class="wallet-kv-val wallet-num fw-semibold"></div>
+                    </div>
+                    <div class="wallet-kv-item">
+                        <div class="wallet-kv-label">Balance before</div>
+                        <div id="myTxBefore" class="wallet-kv-val wallet-num"></div>
+                    </div>
+                    <div class="wallet-kv-item">
+                        <div class="wallet-kv-label">Balance after</div>
+                        <div id="myTxAfter" class="wallet-kv-val wallet-num"></div>
+                    </div>
+                    <div class="wallet-kv-item">
+                        <div class="wallet-kv-label">Reference</div>
+                        <div id="myTxRef" class="wallet-kv-val"></div>
+                    </div>
+                    <div class="wallet-kv-item">
+                        <div class="wallet-kv-label">Time</div>
+                        <div id="myTxTime" class="wallet-kv-val wallet-num"></div>
+                    </div>
+                    <div class="wallet-kv-item is-full">
+                        <div class="wallet-kv-label">Note</div>
+                        <div id="myTxReason" class="wallet-kv-val"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var myTxModal = document.getElementById('myTxModal');
+            if (myTxModal) {
+                myTxModal.addEventListener('show.bs.modal', function (event) {
+                    var btn = event.relatedTarget;
+                    if (!btn) return;
+                    var raw = btn.getAttribute('data-tx');
+                    if (!raw) return;
+                    var tx = JSON.parse(raw);
+
+                    document.getElementById('myTxId').textContent = tx.id || '—';
+                    document.getElementById('myTxType').textContent = tx.type + ' (' + tx.asset + ')';
+                    document.getElementById('myTxAmount').textContent = tx.amount || '—';
+                    document.getElementById('myTxBefore').textContent = tx.balanceBefore || '—';
+                    document.getElementById('myTxAfter').textContent = tx.balanceAfter || '—';
+                    document.getElementById('myTxRef').textContent = tx.reference || '—';
+                    document.getElementById('myTxTime').textContent = tx.creationTime || '—';
+                    document.getElementById('myTxReason').textContent = tx.reason || '—';
+                });
+            }
+
+            var convertForm = document.getElementById('myConvertForm');
+            var directionEl = document.getElementById('convertDirection');
+            var amountEl = document.getElementById('convertAmountInput');
+            var previewBox = document.getElementById('conversionPreviewBox');
+            var previewDeduct = document.getElementById('previewDeduct');
+            var previewReceive = document.getElementById('previewReceive');
+            var previewRemainder = document.getElementById('previewRemainder');
+            var submitBtn = document.getElementById('btnSubmitConvert');
+            var idemInput = document.getElementById('convertIdempotencyKey');
+            var debounceTimer = null;
+
+            if (idemInput) {
+                var uuid = (window.crypto && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+                idemInput.value = 'user-ui-' + uuid;
+            }
+
+            function refreshPreview() {
+                if (!directionEl || !amountEl || !previewBox) return;
+                var val = parseFloat(amountEl.value);
+                if (!val || val <= 0) {
+                    previewBox.classList.add('d-none');
+                    return;
+                }
+
+                var dir = directionEl.value;
+                fetch('/api/wallet/conversion-rate?direction=' + encodeURIComponent(dir) + '&amount=' + encodeURIComponent(val), {
+                    credentials: 'same-origin'
+                })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (data) {
+                        if (!data || !data.preview) {
+                            previewBox.classList.add('d-none');
+                            return;
+                        }
+                        var p = data.preview;
+                        if (dir === 'CreditToPoint') {
+                            previewDeduct.textContent = (p.effectiveCreditDeducted ?? 0).toLocaleString() + ' @wallet.Currency';
+                            previewReceive.textContent = (p.resultingPoints ?? 0).toLocaleString() + ' pts';
+                            previewRemainder.textContent = (p.untouchedCreditRemainder ?? 0).toLocaleString() + ' @wallet.Currency';
+                        } else {
+                            previewDeduct.textContent = val.toLocaleString() + ' pts';
+                            previewReceive.textContent = (p.resultingCredit ?? 0).toLocaleString() + ' @wallet.Currency';
+                            previewRemainder.textContent = '0 pts';
+                        }
+                        previewBox.classList.remove('d-none');
+                    })
+                    .catch(function () {
+                        previewBox.classList.add('d-none');
+                    });
+            }
+
+            if (directionEl && amountEl) {
+                var syncInputConstraints = function () {
+                    var isP2C = directionEl.value === 'PointToCredit';
+                    amountEl.step = isP2C ? '1' : '0.01';
+                    amountEl.min = '1';
+                    refreshPreview();
+                };
+
+                directionEl.addEventListener('change', syncInputConstraints);
+                amountEl.addEventListener('input', function () {
+                    clearTimeout(debounceTimer);
+                    debounceTimer = setTimeout(refreshPreview, 220);
+                });
+            }
+
+            if (convertForm && submitBtn) {
+                convertForm.addEventListener('submit', function () {
+                    submitBtn.disabled = true;
+                });
+            }
+        });
+    </script>
+}

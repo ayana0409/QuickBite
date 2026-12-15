@@ -14,7 +14,8 @@ public interface IOrderManager
         Guid restaurantId,
         DeliveryAddress deliveryAddress,
         List<OrderItem> orderItems,
-        Guid? correlationId = null);
+        Guid? correlationId = null,
+        PaymentMethod paymentMethod = PaymentMethod.MockPayment);
 
     string GenerateOrderCode();
 }

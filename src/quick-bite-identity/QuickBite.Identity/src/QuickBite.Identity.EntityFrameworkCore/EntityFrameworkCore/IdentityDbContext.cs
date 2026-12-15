@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using QuickBite.Identity.Wallets;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using Volo.Abp.Data;
 using Volo.Abp.DependencyInjection;
@@ -19,6 +20,8 @@ public class IdentityDbContext :
     IIdentityDbContext
 {
     /* Add DbSet properties for your Aggregate Roots / Entities here. */
+    public DbSet<UserWallet> UserWallets { get; set; }
+    public DbSet<WalletTransaction> WalletTransactions { get; set; }
 
     #region Entities from the modules
 
@@ -66,6 +69,7 @@ public class IdentityDbContext :
         builder.ConfigureFeatureManagement();
 
         /* Configure your own tables/entities inside here */
+        builder.ConfigureWalletEntities();
 
         //builder.Entity<YourEntity>(b =>
         //{

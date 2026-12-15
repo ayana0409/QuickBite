@@ -72,12 +72,18 @@ public class OpenIddictDataSeedContributor : IDataSeedContributor, ITransientDep
 
             if (await _openIddictScopeRepository.FindByNameAsync(scopeConfig.Name) == null)
             {
-                await _scopeManager.CreateAsync(new OpenIddictScopeDescriptor
+                var descriptor = new OpenIddictScopeDescriptor
                 {
                     Name = scopeConfig.Name,
-                    DisplayName = scopeConfig.DisplayName,
-                    Resources = { scopeConfig.Resource }
-                });
+                    DisplayName = scopeConfig.DisplayName
+                };
+
+                if (!string.IsNullOrWhiteSpace(scopeConfig.Resource))
+                {
+                    descriptor.Resources.Add(scopeConfig.Resource);
+                }
+
+                await _scopeManager.CreateAsync(descriptor);
             }
         }
     }
@@ -522,20 +528,25 @@ public class OpenIddictDataSeedContributor : IDataSeedContributor, ITransientDep
             return;
         }
 
-        if (!HasSameRedirectUris(client, application))
+        // Sync ClientType, ClientSecret, RedirectUris, and Permissions/Scopes when existing clients are upgraded (e.g. public -> confidential).
+        var existingApp = await _applicationManager.FindByClientIdAsync(name);
+        if (existingApp == null)
         {
-            client.RedirectUris = JsonSerializer.Serialize(application.RedirectUris.Select(q => q.ToString().TrimEnd('/')));
-            client.PostLogoutRedirectUris = JsonSerializer.Serialize(application.PostLogoutRedirectUris.Select(q => q.ToString().TrimEnd('/')));
-
-            await _applicationManager.UpdateAsync(client.ToModel());
-            await _openIddictApplicationRepository.UpdateAsync(client, autoSave: true);
+            return;
         }
 
-        if (!HasSameScopes(client, application))
+        var typeChanged = !string.Equals(client.ClientType, application.ClientType, StringComparison.OrdinalIgnoreCase);
+        var secretNeedsUpdate = false;
+        if (string.Equals(application.ClientType, OpenIddictConstants.ClientTypes.Confidential, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrEmpty(secret))
         {
-            client.Permissions = JsonSerializer.Serialize(application.Permissions.Select(q => q.ToString()));
-            await _applicationManager.UpdateAsync(client.ToModel());
-            await _openIddictApplicationRepository.UpdateAsync(client, autoSave: true);
+            secretNeedsUpdate = string.IsNullOrEmpty(client.ClientSecret)
+                || !await _applicationManager.ValidateClientSecretAsync(existingApp, secret);
+        }
+
+        if (typeChanged || secretNeedsUpdate || !HasSameRedirectUris(client, application) || !HasSameScopes(client, application))
+        {
+            await _applicationManager.UpdateAsync(existingApp, application);
         }
     }
 

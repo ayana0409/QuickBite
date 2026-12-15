@@ -18,15 +18,20 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       process.env.IDENTITY_URL || 'http://localhost:44391'
     ).replace(/\/$/, '');
     const jwksUri = process.env.JWKS_URI || `${identityUrl}/.well-known/jwks`;
-    const jwtIssuerRaw = process.env.JWT_ISSUER || identityUrl;
-    const validIssuers = Array.from(
-      new Set(
-        jwtIssuerRaw
+    const jwtIssuerRaw = process.env.JWT_ISSUER;
+    const baseIssuers = jwtIssuerRaw
+      ? jwtIssuerRaw
           .split(',')
           .map((u) => u.trim().replace(/\/$/, ''))
           .filter(Boolean)
-          .flatMap((u) => [u, `${u}/`]),
-      ),
+      : [
+          identityUrl,
+          identityUrl.startsWith('http://')
+            ? identityUrl.replace(/^http:\/\//, 'https://')
+            : identityUrl.replace(/^https:\/\//, 'http://'),
+        ];
+    const validIssuers = Array.from(
+      new Set(baseIssuers.flatMap((u) => [u, `${u}/`])),
     );
 
     super({

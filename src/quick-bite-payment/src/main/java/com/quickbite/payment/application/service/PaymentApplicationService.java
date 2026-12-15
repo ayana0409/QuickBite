@@ -1,64 +1,85 @@
 package com.quickbite.payment.application.service;
 
+import com.quickbite.payment.application.port.in.AdminPaymentUseCase;
 import com.quickbite.payment.application.port.in.CreatePaymentCommand;
 import com.quickbite.payment.application.port.in.ProcessPaymentUseCase;
-import com.quickbite.payment.application.port.out.PaymentGatewayPort;
 import com.quickbite.payment.application.port.out.PaymentPersistencePort;
+import com.quickbite.payment.application.port.out.PaymentProviderPort;
+import com.quickbite.payment.application.port.out.provider.ProviderChargeRequest;
+import com.quickbite.payment.application.port.out.provider.ProviderChargeResult;
+import com.quickbite.payment.application.port.out.provider.ProviderOutcome;
+import com.quickbite.payment.application.port.out.provider.ProviderRefundRequest;
+import com.quickbite.payment.application.port.out.provider.ProviderRefundResult;
 import com.quickbite.payment.domain.model.Payment;
+import com.quickbite.payment.domain.model.PaymentExecutionMode;
 import com.quickbite.payment.domain.model.PaymentMethod;
-import com.quickbite.payment.domain.model.PaymentStatus;
-import java.time.LocalDateTime;
+import com.quickbite.payment.domain.model.PaymentTransaction;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Application service orchestrating payment use cases and domain logic.
+ * Application service orchestrating dual-method payments, event-confirmed refunds, and provider calls.
+ * Provider HTTP calls run outside database transactions via PaymentLedgerService two-phase orchestration.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
-public class PaymentApplicationService implements ProcessPaymentUseCase {
+public class PaymentApplicationService implements ProcessPaymentUseCase, AdminPaymentUseCase {
 
     private final PaymentPersistencePort persistencePort;
-    private final PaymentGatewayPort gatewayPort;
-    private final com.quickbite.payment.application.port.out.PaymentEventPublisherPort eventPublisherPort;
+    private final PaymentProviderRegistry providerRegistry;
+    private final PaymentLedgerService ledgerService;
 
     @Override
-    @Transactional
     public Payment createPayment(CreatePaymentCommand command) {
-        // Retrieve existing payment for this order if already present, or build a new one
-        Payment payment = persistencePort.findByOrderId(command.getOrderId())
-                .map(existingPayment -> {
-                    // If existing payment is FAILED or PENDING, allow updating method/amount and resetting
-                    if (existingPayment.getStatus() == PaymentStatus.FAILED || existingPayment.getStatus() == PaymentStatus.PENDING) {
-                        existingPayment.setStatus(PaymentStatus.PENDING);
-                        if (command.getAmount() != null) {
-                            existingPayment.setAmount(command.getAmount());
-                        }
-                        if (command.getMethod() != null) {
-                            existingPayment.setMethod(command.getMethod());
-                        }
-                        existingPayment.setFailureReason(null);
-                        existingPayment.setUpdatedAt(LocalDateTime.now());
-                    }
-                    return existingPayment;
-                })
-                .orElseGet(() -> Payment.builder()
-                        .id(UUID.randomUUID())
-                        .orderId(command.getOrderId())
-                        .customerId(command.getCustomerId())
-                        .amount(command.getAmount())
-                        .method(command.getMethod() != null ? command.getMethod() : PaymentMethod.MOCK_PAYMENT)
-                        .status(PaymentStatus.PENDING)
-                        .createdAt(LocalDateTime.now())
-                        .updatedAt(LocalDateTime.now())
-                        .build());
+        PaymentMethod method = command.getMethod() != null ? command.getMethod() : PaymentMethod.MOCK_PAYMENT;
+        PaymentProviderPort provider = providerRegistry.getProvider(method);
 
-        String paymentUrl = gatewayPort.generatePaymentUrl(payment);
-        payment.setPaymentUrl(paymentUrl);
+        // TX1: Persist Payment + CHARGE ledger entry before calling external provider
+        PaymentLedgerService.ChargePreparation prep = ledgerService.prepareCharge(
+                command, provider.providerName(), provider.executionMode());
+        if (!prep.shouldExecute()) {
+            return prep.payment();
+        }
 
-        return persistencePort.save(payment);
+        Payment payment = prep.payment();
+        PaymentTransaction chargeTx = prep.transaction();
+
+        // External provider call outside DB transaction
+        ProviderChargeRequest chargeRequest = new ProviderChargeRequest(
+                payment.getId(),
+                chargeTx.getId(),
+                payment.getOrderId(),
+                payment.getOrderCode(),
+                payment.getCustomerId(),
+                payment.getAmount(),
+                payment.getCurrency(),
+                chargeTx.getIdempotencyKey());
+        ProviderChargeResult chargeResult = provider.charge(chargeRequest);
+
+        if (provider.executionMode() == PaymentExecutionMode.REDIRECT_INTERACTIVE
+                && chargeResult.outcome() == ProviderOutcome.PENDING) {
+            return ledgerService.savePaymentUrl(payment.getId(), chargeResult.paymentUrl());
+        }
+
+        // TX2: Finalize CHARGE result or schedule retry / auto-compensate refund
+        PaymentLedgerService.ChargeFinalization finalization = ledgerService.finalizeChargeResult(
+                payment.getId(), chargeTx.getId(), chargeResult);
+
+        if (finalization.needsAutoCompensateRefund()) {
+            return executeRefundOutsideTransaction(
+                    finalization.payment(),
+                    finalization.refundTransaction(),
+                    finalization.originalProviderTransactionId(),
+                    "Auto-compensate refund for cancelled order");
+        }
+
+        return finalization.payment();
     }
 
     @Override
@@ -77,64 +98,79 @@ public class PaymentApplicationService implements ProcessPaymentUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public java.util.List<Payment> getPaymentsByOrderIds(java.util.List<UUID> orderIds) {
+    public List<Payment> getPaymentsByOrderIds(List<UUID> orderIds) {
         if (orderIds == null || orderIds.isEmpty()) {
-            return java.util.Collections.emptyList();
+            return Collections.emptyList();
         }
         return persistencePort.findByOrderIds(orderIds);
     }
 
     @Override
-    @Transactional
     public Payment processMockPayment(UUID paymentId, boolean success, String reason) {
-        Payment payment = getPaymentById(paymentId);
-
-        // Allow retry and processing when payment is PENDING or FAILED
-        if (payment.getStatus() != PaymentStatus.PENDING && payment.getStatus() != PaymentStatus.FAILED) {
-            throw new IllegalStateException("Payment is already finalized with status: " + payment.getStatus());
-        }
-
-        if (success) {
-            payment.markAsSuccess("MOCK-TXN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-        } else {
-            payment.markAsFailed(reason != null && !reason.isBlank() ? reason : "Payment failed by customer simulation");
-        }
-
-        Payment savedPayment = persistencePort.save(payment);
-
-        if (success) {
-            eventPublisherPort.publishPaymentCompleted(savedPayment);
-        } else {
-            eventPublisherPort.publishPaymentFailed(savedPayment);
-        }
-
-        return savedPayment;
+        return ledgerService.processMockPayment(paymentId, success, reason);
     }
 
     @Override
-    @Transactional
     public Payment cancelPaymentByOrderId(UUID orderId, String reason) {
-        return persistencePort.findByOrderId(orderId)
-                .map(payment -> {
-                    String cancelReason = reason != null && !reason.isBlank() ? reason : "Đơn hàng hủy do người dùng";
-                    if (payment.getStatus() == PaymentStatus.SUCCESS) {
-                        payment.markAsRefunded(cancelReason);
-                    } else {
-                        payment.markAsFailed(cancelReason);
-                    }
-                    return persistencePort.save(payment);
-                })
-                .orElse(null);
+        return executeTwoPhaseRefund(orderId, reason != null && !reason.isBlank() ? reason : "Order cancelled");
     }
 
     @Override
-    @Transactional
     public Payment refundPaymentByOrderId(UUID orderId, String reason) {
-        return persistencePort.findByOrderId(orderId)
-                .map(payment -> {
-                    payment.markAsRefunded(reason != null && !reason.isBlank() ? reason : "Hoàn tiền cho khách hàng");
-                    return persistencePort.save(payment);
-                })
-                .orElse(null);
+        return executeTwoPhaseRefund(orderId, reason != null && !reason.isBlank() ? reason : "Order refunded");
+    }
+
+    @Override
+    public Payment retryFailedRefund(UUID refundTransactionId) {
+        PaymentLedgerService.RefundPreparation prep = ledgerService.prepareManualRefundRetry(refundTransactionId);
+        if (!prep.shouldExecuteRefund()) {
+            return prep.payment();
+        }
+        String reason = prep.refundTransaction().getFailureReason() != null
+                ? prep.refundTransaction().getFailureReason()
+                : "Admin manual refund retry";
+        return executeRefundOutsideTransaction(
+                prep.payment(),
+                prep.refundTransaction(),
+                prep.originalProviderTransactionId(),
+                reason);
+    }
+
+    private Payment executeTwoPhaseRefund(UUID orderId, String reason) {
+        // TX1: Prepare REFUND_PENDING + REFUND ledger entry (or cancel unpaid / mark in-flight)
+        PaymentLedgerService.RefundPreparation prep = ledgerService.prepareRefund(orderId, reason);
+        if (!prep.shouldExecuteRefund()) {
+            return prep.payment();
+        }
+
+        return executeRefundOutsideTransaction(
+                prep.payment(),
+                prep.refundTransaction(),
+                prep.originalProviderTransactionId(),
+                reason);
+    }
+
+    private Payment executeRefundOutsideTransaction(
+            Payment payment,
+            PaymentTransaction refundTx,
+            String originalProviderTransactionId,
+            String reason) {
+        PaymentProviderPort provider = providerRegistry.getProvider(payment.getMethod());
+        ProviderRefundRequest refundRequest = new ProviderRefundRequest(
+                payment.getId(),
+                refundTx.getId(),
+                payment.getOrderId(),
+                payment.getOrderCode(),
+                payment.getCustomerId(),
+                refundTx.getAmount(),
+                refundTx.getCurrency(),
+                originalProviderTransactionId,
+                refundTx.getIdempotencyKey(),
+                reason);
+
+        ProviderRefundResult refundResult = provider.refund(refundRequest);
+
+        // TX2: Finalize REFUNDED / REFUND_FAILED / retry schedule + Outbox event
+        return ledgerService.finalizeRefundResult(payment.getId(), refundTx.getId(), refundResult);
     }
 }

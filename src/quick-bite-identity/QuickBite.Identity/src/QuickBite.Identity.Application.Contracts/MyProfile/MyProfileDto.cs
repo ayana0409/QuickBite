@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using QuickBite.Identity.Wallets;
 
 namespace QuickBite.Identity.MyProfile;
 
@@ -15,4 +16,7 @@ public class MyProfileDto
     public string? PhoneNumber { get; set; }
     public bool PhoneNumberConfirmed { get; set; }
     public bool EmailConfirmed { get; set; }
+    public decimal CreditBalance { get; set; }
+    public long PointBalance { get; set; }
+    public WalletStatus WalletStatus { get; set; } = WalletStatus.Active;
 }

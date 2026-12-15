@@ -20,6 +20,8 @@ public class PaymentFailedEto {
     private UUID eventId;
     private UUID orderId;
     private UUID paymentId;
+    private String paymentMethod;
+    private String errorCode;
     private String reason;
     private UUID customerId;
     private BigDecimal amount;

@@ -5,6 +5,7 @@ package com.quickbite.payment.domain.model;
  */
 public enum PaymentMethod {
     MOCK_PAYMENT,
+    WALLET,
     COD,
     CREDIT_CARD,
     MOMO

@@ -5,7 +5,10 @@ using NSubstitute;
 using QuickBite.Order.Domain.Orders.Repositories;
 using Volo.Abp.EventBus.Distributed;
 using Microsoft.Extensions.Logging;
+using QuickBite.Order.Domain.Inbox;
 using QuickBite.Order.Domain.Orders.Managers;
+using System;
+using Volo.Abp.Domain.Repositories;
 
 namespace QuickBite.Order;
 
@@ -19,6 +22,7 @@ public class OrderDomainTestModule : AbpModule
     {
         context.Services.AddSingleton(Substitute.For<IOrderRepository>());
         context.Services.AddSingleton(Substitute.For<IDistributedEventBus>());
+        context.Services.AddSingleton(Substitute.For<IRepository<InboxMessage, Guid>>());
         context.Services.AddSingleton(Substitute.For<ILogger<OrderFulfillmentManager>>());
     }
 }

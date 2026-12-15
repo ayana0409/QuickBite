@@ -95,6 +95,9 @@ public class FulfillmentRawConsumer : IConsumer<FulfillmentRawMessage>
                         EventId = raw.EventId,
                         OrderId = raw.OrderId,
                         PaymentId = raw.PaymentId ?? Guid.Empty,
+                        PaymentMethod = raw.PaymentMethod,
+                        TransactionId = raw.TransactionId,
+                        ProviderTransactionId = raw.ProviderTransactionId,
                         CorrelationId = raw.CorrelationId,
                         OccurredAt = occurredAt
                     };
@@ -113,6 +116,43 @@ public class FulfillmentRawConsumer : IConsumer<FulfillmentRawMessage>
                     };
                     await _localEventBus.PublishAsync(failed);
                     _logger.LogInformation("[FulfillmentRawConsumer] Dispatched PaymentFailedEto for OrderId: {OrderId}, Reason: {Reason}",
+                        raw.OrderId, raw.Reason);
+                    break;
+
+                case "payment.refunded":
+                    var refunded = new PaymentRefundedEto
+                    {
+                        EventId = raw.EventId,
+                        OrderId = raw.OrderId,
+                        PaymentId = raw.PaymentId,
+                        RefundTransactionId = raw.RefundTransactionId,
+                        ProviderRefundTransactionId = raw.ProviderRefundTransactionId,
+                        PaymentMethod = raw.PaymentMethod,
+                        RefundedAmount = raw.RefundedAmount,
+                        Currency = raw.Currency,
+                        Reason = raw.Reason,
+                        CorrelationId = raw.CorrelationId,
+                        OccurredAt = occurredAt
+                    };
+                    await _localEventBus.PublishAsync(refunded);
+                    _logger.LogInformation("[FulfillmentRawConsumer] Dispatched PaymentRefundedEto for OrderId: {OrderId}", raw.OrderId);
+                    break;
+
+                case "payment.refund-failed":
+                    var refundFailed = new PaymentRefundFailedEto
+                    {
+                        EventId = raw.EventId,
+                        OrderId = raw.OrderId,
+                        PaymentId = raw.PaymentId,
+                        RefundTransactionId = raw.RefundTransactionId,
+                        PaymentMethod = raw.PaymentMethod,
+                        ErrorCode = raw.ErrorCode,
+                        Reason = raw.Reason,
+                        CorrelationId = raw.CorrelationId,
+                        OccurredAt = occurredAt
+                    };
+                    await _localEventBus.PublishAsync(refundFailed);
+                    _logger.LogInformation("[FulfillmentRawConsumer] Dispatched PaymentRefundFailedEto for OrderId: {OrderId}, Reason: {Reason}",
                         raw.OrderId, raw.Reason);
                     break;
 
@@ -148,6 +188,30 @@ public class FulfillmentRawMessage
 
     [JsonPropertyName("paymentId")]
     public Guid? PaymentId { get; set; }
+
+    [JsonPropertyName("paymentMethod")]
+    public string? PaymentMethod { get; set; }
+
+    [JsonPropertyName("transactionId")]
+    public string? TransactionId { get; set; }
+
+    [JsonPropertyName("providerTransactionId")]
+    public string? ProviderTransactionId { get; set; }
+
+    [JsonPropertyName("refundTransactionId")]
+    public string? RefundTransactionId { get; set; }
+
+    [JsonPropertyName("providerRefundTransactionId")]
+    public string? ProviderRefundTransactionId { get; set; }
+
+    [JsonPropertyName("refundedAmount")]
+    public decimal? RefundedAmount { get; set; }
+
+    [JsonPropertyName("currency")]
+    public string? Currency { get; set; }
+
+    [JsonPropertyName("errorCode")]
+    public string? ErrorCode { get; set; }
 
     [JsonPropertyName("foodItemId")]
     public Guid? FoodItemId { get; set; }

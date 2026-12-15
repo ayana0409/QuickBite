@@ -23,6 +23,8 @@ public class ScopedPermissionResolverTests
             ["OpenIddict:Scopes:0:AllowedPermissionGroups:0"] = "Identity",
             ["OpenIddict:Scopes:1:Name"] = "QuickTest",
             ["OpenIddict:Scopes:1:AllowedPermissionGroups:0"] = "QuickTest",
+            ["OpenIddict:Scopes:2:Name"] = "Wallet",
+            ["OpenIddict:Scopes:2:AllowedPermissionGroups:0"] = "Wallet",
 
             ["OpenIddict:Applications:Clients:0:ClientId"] = "QuickBite_Portal",
             ["OpenIddict:Applications:Clients:0:IncludeAbpBuiltInPermissions"] = "true",
@@ -71,6 +73,7 @@ public class ScopedPermissionResolverTests
             CreateGroup("Order", "Order.Orders", "Order.Orders.Create"),
             CreateGroup("Identity", "Identity.Users", "Identity.Users.View"),
             CreateGroup("QuickTest", "QuickTest.Exams", "QuickTest.Exams.Run"),
+            CreateGroup("Wallet", "Wallet.Credits.TopUp", "Wallet.Credits.Deduct", "Wallet.Points.Reward"),
             CreateGroup("AbpIdentity", "AbpIdentity.Users", "AbpIdentity.Users.Create")
         };
     }
@@ -211,5 +214,38 @@ public class ScopedPermissionResolverTests
 
         await checker.Received(1).IsGrantedAsync(Arg.Any<ClaimsPrincipal>(), Arg.Any<string[]>());
         await checker.DidNotReceive().IsGrantedAsync(Arg.Any<ClaimsPrincipal>(), Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task ResolveAsync_Should_Isolate_Wallet_Permissions_To_Wallet_Scope()
+    {
+        var resolver = CreateResolver(CreateGrantAllChecker());
+
+        var identityResult = await resolver.ResolveAsync(
+            CreatePrincipal(),
+            clientId: "QuickBite_Portal",
+            scopes: new[] { "openid", "Identity" });
+
+        identityResult.GrantedPermissions.ShouldNotContain("Wallet.Credits.TopUp");
+        identityResult.GrantedPermissions.ShouldNotContain("Wallet.Credits.Deduct");
+
+        var quickTestResult = await resolver.ResolveAsync(
+            CreatePrincipal(),
+            clientId: "QuickTest",
+            scopes: new[] { "QuickTest" });
+
+        quickTestResult.GrantedPermissions.ShouldNotContain("Wallet.Credits.TopUp");
+
+        var walletResult = await resolver.ResolveAsync(
+            CreatePrincipal(),
+            clientId: "quickbite_wallet_service",
+            scopes: new[] { "Wallet" });
+
+        walletResult.GrantedPermissions.ShouldBe(new[]
+        {
+            "Wallet.Credits.Deduct",
+            "Wallet.Credits.TopUp",
+            "Wallet.Points.Reward"
+        });
     }
 }

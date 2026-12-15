@@ -1,0 +1,102 @@
+@page "/wallets/settings"
+@model QuickBite.Identity.Web.Pages.Wallets.SettingsModel
+
+<link rel="stylesheet" href="/css/wallet.css" />
+
+<div class="container wallet-page" style="max-width: 920px;">
+    <div class="wallet-page-header">
+        <div>
+            @if (Model.CanViewWallets)
+            {
+                <a href="/wallets" class="btn btn-outline-secondary btn-sm mb-2">
+                    <i class="fas fa-arrow-left me-1" aria-hidden="true"></i>Back to wallets
+                </a>
+            }
+            <h2 class="wallet-page-title">Wallet conversion &amp; safety settings</h2>
+            <p class="wallet-page-subtitle">Configure exchange rates between credit and loyalty points and per-operation safety caps.</p>
+        </div>
+    </div>
+
+    <form method="post">
+        <div class="card mb-4">
+            <div class="card-header py-3">Conversion rules</div>
+            <div class="card-body p-4">
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <div class="p-3 rounded border border-white border-opacity-10 h-100">
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" role="switch" asp-for="Input.EnableCreditToPoint" id="switchCreditToPoint" />
+                                <label class="form-check-label fw-semibold" for="switchCreditToPoint">
+                                    Enable Credit to Point conversion
+                                </label>
+                            </div>
+
+                            <label asp-for="Input.CreditToPointRate" class="form-label small">Credit required per 1 point (VND)</label>
+                            <input asp-for="Input.CreditToPointRate" class="form-control wallet-num" type="number" step="0.01" min="1" required />
+                            <span asp-validation-for="Input.CreditToPointRate" class="text-danger small"></span>
+                            <div class="form-text text-muted small mt-1">
+                                Default: 100,000 VND = 1 loyalty point. Remainder credit is preserved.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="p-3 rounded border border-white border-opacity-10 h-100">
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" role="switch" asp-for="Input.EnablePointToCredit" id="switchPointToCredit" />
+                                <label class="form-check-label fw-semibold" for="switchPointToCredit">
+                                    Enable Point to Credit conversion
+                                </label>
+                            </div>
+
+                            <label asp-for="Input.PointToCreditRate" class="form-label small">Credit granted per 1 point (VND)</label>
+                            <input asp-for="Input.PointToCreditRate" class="form-control wallet-num" type="number" step="0.01" min="1" required />
+                            <span asp-validation-for="Input.PointToCreditRate" class="text-danger small"></span>
+                            <div class="alert alert-warning py-2 px-3 small mt-3 mb-0">
+                                <i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i>
+                                Enabling Point to Credit conversion allows users to convert loyalty points back into spendable credit. Ensure PointToCreditRate stays strictly below CreditToPointRate to prevent cashback loops.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header py-3">Single-operation safety limits</div>
+            <div class="card-body p-4">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Input.MaxSingleCreditTopUp" class="form-label small">Max single credit top-up (VND)</label>
+                        <input asp-for="Input.MaxSingleCreditTopUp" class="form-control wallet-num" type="number" step="0.01" min="1" required />
+                        <span asp-validation-for="Input.MaxSingleCreditTopUp" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Input.MaxSingleCreditDeduct" class="form-label small">Max single credit deduction (VND)</label>
+                        <input asp-for="Input.MaxSingleCreditDeduct" class="form-control wallet-num" type="number" step="0.01" min="1" required />
+                        <span asp-validation-for="Input.MaxSingleCreditDeduct" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Input.MaxSingleConversionCredit" class="form-label small">Max single conversion credit (VND)</label>
+                        <input asp-for="Input.MaxSingleConversionCredit" class="form-control wallet-num" type="number" step="0.01" min="1" required />
+                        <span asp-validation-for="Input.MaxSingleConversionCredit" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Input.MaxSinglePointOperation" class="form-label small">Max single point operation (pts)</label>
+                        <input asp-for="Input.MaxSinglePointOperation" class="form-control wallet-num" type="number" step="1" min="1" required />
+                        <span asp-validation-for="Input.MaxSinglePointOperation" class="text-danger small"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+            <button type="submit" class="btn btn-primary px-4">
+                <i class="fas fa-save me-1" aria-hidden="true"></i>Save settings
+            </button>
+        </div>
+    </form>
+</div>

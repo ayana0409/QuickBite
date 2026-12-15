@@ -17,10 +17,10 @@ export default function BecomePartnerBanner() {
         </div>
         <h3 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
           Bạn là chủ nhà hàng? <br className="hidden sm:inline" />
-          Gia nhập QuickBite để tăng trưởng doanh số!
+          Đồng hành cùng QuickBite ngay hôm nay
         </h3>
         <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-          Tiếp cận hàng triệu thực khách tiềm năng và quản lý đơn hàng chuyên nghiệp với hệ sinh thái QuickBite Merchant.
+          Đưa thực đơn lên QuickBite, nhận đơn trực tuyến và quản lý quán tập trung.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <button

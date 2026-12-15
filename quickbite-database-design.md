@@ -57,10 +57,24 @@ Quản lý định danh tập trung, xác thực OAuth2 / OpenID Connect với *
 * **`AbpPermissionGrants`**: Phân quyền chi tiết theo tính năng (`Id UUID PK`, `Name`, `ProviderName`, `ProviderKey`).
 
 ### 2.2. Bảng OpenIddict (OAuth2 / OIDC Server)
-* **`OpenIddictApplications`**: Lưu các Client ID (`quickbite_web`, `quickbite_portal`, `quickbite_swagger`).
+* **`OpenIddictApplications`**: Lưu các Client ID (`quickbite_web`, `quickbite_portal`, `quickbite_swagger`, `quickbite_wallet_service`).
 * **`OpenIddictAuthorizations`**: Lưu phiên ủy quyền của user cho từng client.
-* **`OpenIddictScopes`**: Định nghĩa phạm vi (`openid`, `profile`, `email`, `roles`, `offline_access`).
+* **`OpenIddictScopes`**: Định nghĩa phạm vi (`openid`, `profile`, `email`, `roles`, `offline_access`, `Identity`, `QuickBite`, `QuickTest`, `MiAcLocal`, `Wallet`).
 * **`OpenIddictTokens`**: Lưu Access Token, Refresh Token băm (Hashed), ngày hết hạn và trạng thái thu hồi.
+
+### 2.3. Bảng Ví Credit & Điểm (`AppUserWallets`, `AppWalletTransactions`)
+* **`AppUserWallets`** (`AuditedAggregateRoot<Guid>`): Lưu ví thống nhất `1 User = 1 Wallet` dùng chung toàn hệ sinh thái:
+  * Cột chính: `Id UUID PK`, `UserId UUID NOT NULL` (Unique Index `IX_AppUserWallets_UserId`, FK `Restrict` tới `AbpUsers.Id`), `CreditBalance NUMERIC(18,2) DEFAULT 0`, `PointBalance BIGINT DEFAULT 0`, `Currency VARCHAR(10) DEFAULT 'VND'`, `Status SMALLINT DEFAULT 1` (`1 = Active`, `2 = Frozen`), `FreezeReason VARCHAR(500)`, `FrozenAt`, `FrozenByUserId`.
+* **`AppWalletTransactions`** (`CreationAuditedEntity<Guid>`): Sổ cái bất biến (append-only ledger) ghi nhận mọi biến động số dư:
+  * Cột chính: `Id UUID PK`, `WalletId UUID NOT NULL` (FK `Restrict` -> `AppUserWallets`), `UserId UUID NOT NULL` (FK `Restrict` -> `AbpUsers`), `CorrelationBatchId UUID NOT NULL`, `EntrySequence SMALLINT NOT NULL`, `AssetType SMALLINT` (`1 = Credit`, `2 = Point`), `TransactionType SMALLINT` (`1 = TopUp`, `2 = Deduct`, `3 = Refund`, `4 = Reward`, `5 = Convert`, `6 = AdminAdjust`), `Direction SMALLINT` (`1 = In`, `2 = Out`), `Amount NUMERIC(18,2)`, `BalanceBefore NUMERIC(18,2)`, `BalanceAfter NUMERIC(18,2)`, `RefundedAmount NUMERIC(18,2) DEFAULT 0`, `OriginalTransactionId UUID NULL` (Self-FK `Restrict`), `SourceSpendAmount NUMERIC(18,2) NULL`, `ConversionRateSnapshot NUMERIC(18,2) NULL`, `IdempotencyKey VARCHAR(128)`, `ActorScopeKey VARCHAR(128)`, `RequestHash VARCHAR(64)`, `ClientId VARCHAR(128)`, `ReferenceType VARCHAR(64)`, `ReferenceId VARCHAR(128)`, `Reason VARCHAR(500)`.
+  * Indexes: Unique `(ActorScopeKey, IdempotencyKey, EntrySequence)` chống trùng lặp & race-condition; `(UserId, CreationTime DESC)`; `(CorrelationBatchId)`; filtered index trên `(OriginalTransactionId)` và `(ReferenceType, ReferenceId)`.
+  * **6 Ràng buộc `CHECK` tại tầng DB**:
+    1. `CK_AppUserWallets_CreditBalance_NonNegative`: `"CreditBalance" >= 0`
+    2. `CK_AppUserWallets_PointBalance_NonNegative`: `"PointBalance" >= 0`
+    3. `CK_AppWalletTransactions_Amount_Positive`: `"Amount" > 0`
+    4. `CK_AppWalletTransactions_Balances_NonNegative`: `"BalanceBefore" >= 0 AND "BalanceAfter" >= 0`
+    5. `CK_AppWalletTransactions_RefundedAmount_Valid`: `"RefundedAmount" >= 0 AND "RefundedAmount" <= "Amount"`
+    6. `CK_AppWalletTransactions_PointAmount_Integer`: `"AssetType" <> 2 OR ROUND("Amount", 0) = "Amount"`
 
 ---
 
@@ -87,7 +101,11 @@ Lõi nghiệp vụ đặt hàng và điều phối Saga. Sử dụng **MySQL** t
 | `OrderCode` | `VARCHAR(32)` | NOT NULL, UNIQUE | Mã đơn hàng thân thiện (vd: `ORD-20260822-ABCD`) |
 | `CustomerId` | `CHAR(36)` | NOT NULL, INDEX | ID người đặt hàng (tham chiếu User) |
 | `RestaurantId`| `CHAR(36)` | NOT NULL, INDEX | ID nhà hàng được đặt món |
-| `Status` | `INT` | NOT NULL | Trạng thái: `0:Draft`, `1:Pending`, `2:WaitingStock`, `3:WaitingPayment`, `4:Confirmed`, `5:Preparing`, `6:Delivering`, `7:Completed`, `8:Cancelled`, `9:Failed` |
+| `Status` | `INT` | NOT NULL | Trạng thái: `0:Draft`, `1:Pending`, `2:WaitingStock`, `3:WaitingPayment`, `4:Confirmed`, `5:Preparing`, `6:Delivering`, `7:Completed`, `8:Cancelled`, `9:Failed`, `10:Refunded`, `11:Refunding` |
+| `PaymentMethod` | `INT` | NOT NULL, DEFAULT 0 | Phương thức thanh toán: `0:MockPayment`, `1:Wallet` |
+| `PaymentTransactionId` | `VARCHAR(128)` | NULL | Mã giao dịch từ Payment Service / Provider |
+| `PaymentRefundStatus` | `VARCHAR(32)` | NOT NULL, DEFAULT 'NONE' | Trạng thái hoàn tiền: `NONE`, `PENDING`, `REFUNDED`, `FAILED` |
+| `RefundFailureReason` | `VARCHAR(500)` | NULL | Lý do hoàn tiền thất bại (nếu có) |
 | `Version` | `INT` | NOT NULL, DEFAULT 0 | Phiên bản concurrency |
 | `TotalAmount` | `DECIMAL(18,2)`| NOT NULL | Tổng tiền đơn hàng |
 | `Currency` | `VARCHAR(8)` | NOT NULL, DEFAULT 'VND' | Đơn vị tiền tệ |
@@ -218,15 +236,41 @@ Tuân thủ **Hexagonal Architecture**. Quản lý các giao dịch thanh toán 
 | Cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | PK | Mã giao dịch thanh toán duy nhất |
-| `order_id` | `UUID` | NOT NULL, INDEX | Tham chiếu Order ID từ Order Service |
-| `customer_id` | `UUID` | NULL | Tham chiếu Customer ID |
+| `order_id` | `UUID` | NOT NULL, UNIQUE INDEX | Tham chiếu Order ID từ Order Service |
+| `order_code` | `VARCHAR(32)` | NULL | Mã đơn hàng thân thiện |
+| `customer_id` | `UUID` | NULL, INDEX | Tham chiếu Customer ID |
 | `amount` | `NUMERIC(18,2)` | NOT NULL | Số tiền thanh toán |
-| `status` | `VARCHAR(32)` | NOT NULL | `PENDING`, `SUCCESS`, `FAILED`, `REFUNDED` |
-| `method` | `VARCHAR(32)` | NOT NULL | `MOCK_PAYMENT`, `COD`, `CREDIT_CARD`, `MOMO` |
-| `transaction_id`| `VARCHAR(255)`| NULL | Mã giao dịch từ cổng thanh toán bên thứ ba |
+| `refunded_amount` | `NUMERIC(18,2)` | NOT NULL, DEFAULT 0 | Tổng số tiền đã hoàn |
+| `currency` | `VARCHAR(8)` | NOT NULL, DEFAULT 'VND' | Đơn vị tiền tệ |
+| `status` | `VARCHAR(32)` | NOT NULL | `PENDING`, `PROCESSING`, `SUCCESS`, `FAILED`, `CANCELLED`, `REFUND_PENDING`, `REFUNDED`, `REFUND_FAILED` |
+| `method` | `VARCHAR(32)` | NOT NULL | `MOCK_PAYMENT`, `WALLET`, `COD`, `CREDIT_CARD`, `MOMO` |
+| `transaction_id`| `VARCHAR(255)`| NULL | Mã giao dịch từ cổng thanh toán / Identity Wallet |
 | `payment_url` | `VARCHAR(1000)`| NULL | URL cổng thanh toán / QR Code Sandbox |
-| `failure_reason`| `VARCHAR(500)` | NULL | Lý do thanh toán thất bại nếu có |
+| `failure_reason`| `VARCHAR(500)` | NULL | Lý do thanh toán/hoàn tiền thất bại nếu có |
+| `cancel_requested` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | Cờ đánh dấu hủy trong lúc `PROCESSING` |
+| `correlation_id` | `UUID` | NULL | Correlation ID của Saga |
+| `version` | `BIGINT` | NOT NULL, DEFAULT 0 | Optimistic locking version |
 | `created_at` | `TIMESTAMP` | NOT NULL | Thời điểm khởi tạo giao dịch |
+| `updated_at` | `TIMESTAMP` | NULL | Thời điểm cập nhật cuối cùng |
+
+### 5.2. Bảng `payment_transactions` (Sổ cái Giao dịch)
+| Cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK | Mã bút toán sổ cái |
+| `payment_id` | `UUID` | NOT NULL, INDEX | Tham chiếu `payments(id)` |
+| `order_id` | `UUID` | NOT NULL, INDEX | Tham chiếu Order ID |
+| `customer_id` | `UUID` | NOT NULL, INDEX | Tham chiếu Customer ID |
+| `type` | `VARCHAR(16)` | NOT NULL | `CHARGE` (thu tiền) hoặc `REFUND` (hoàn tiền) |
+| `method` | `VARCHAR(32)` | NOT NULL | `MOCK_PAYMENT`, `WALLET`, ... |
+| `amount` | `NUMERIC(18,2)` | NOT NULL | Số tiền bút toán |
+| `currency` | `VARCHAR(8)` | NOT NULL, DEFAULT 'VND' | Đơn vị tiền tệ |
+| `status` | `VARCHAR(32)` | NOT NULL | `PENDING`, `PROCESSING`, `SUCCESS`, `FAILED`, `CANCELLED` |
+| `provider_transaction_id` | `VARCHAR(255)` | NULL | Mã giao dịch trả về từ provider (hoặc Identity Wallet) |
+| `idempotency_key` | `VARCHAR(128)` | NOT NULL, UNIQUE | Khóa chống trùng lặp (`charge:{paymentId}` / `refund:{paymentId}`) |
+| `retry_count` | `INT` | NOT NULL, DEFAULT 0 | Số lần đã thử lại |
+| `next_retry_at` | `TIMESTAMP` | NULL | Thời điểm dự kiến thử lại tiếp theo |
+| `failure_reason` | `VARCHAR(500)` | NULL | Chi tiết lỗi (nếu thất bại) |
+| `created_at` | `TIMESTAMP` | NOT NULL | Thời điểm tạo bút toán |
 | `updated_at` | `TIMESTAMP` | NULL | Thời điểm cập nhật cuối cùng |
 
 ---

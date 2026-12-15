@@ -6,10 +6,11 @@ using Microsoft.Extensions.Logging;
 using Volo.Abp.AspNetCore.Mvc.UI.RazorPages;
 using Volo.Abp.Identity;
 using Volo.Abp.Validation;
+using AbpIdentityPermissions = Volo.Abp.Identity.IdentityPermissions;
 
 namespace QuickBite.Identity.Web.Pages.Roles;
 
-[Authorize(Roles = "admin,Admin")]
+[Authorize(AbpIdentityPermissions.Roles.Create)]
 public class CreateModel : AbpPageModel
 {
     private readonly IIdentityRoleAppService _roleService;

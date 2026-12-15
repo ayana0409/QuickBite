@@ -22,6 +22,8 @@ public class OrderSagaBridgeHandler :
     ILocalEventHandler<StockRejectedEto>,
     ILocalEventHandler<PaymentAuthorizedEto>,
     ILocalEventHandler<PaymentFailedEto>,
+    ILocalEventHandler<PaymentRefundedEto>,
+    ILocalEventHandler<PaymentRefundFailedEto>,
     ITransientDependency
 {
     private readonly IPublishEndpoint _publishEndpoint;
@@ -65,5 +67,15 @@ public class OrderSagaBridgeHandler :
     {
         await _orderFulfillmentManager.ProcessPaymentFailedAsync(eventData);
         await _publishEndpoint.Publish(eventData);
+    }
+
+    public async Task HandleEventAsync(PaymentRefundedEto eventData)
+    {
+        await _orderFulfillmentManager.ProcessPaymentRefundedAsync(eventData);
+    }
+
+    public async Task HandleEventAsync(PaymentRefundFailedEto eventData)
+    {
+        await _orderFulfillmentManager.ProcessPaymentRefundFailedAsync(eventData);
     }
 }

@@ -34,8 +34,19 @@ public class Order : FullAuditedAggregateRoot<Guid>
 
     public Guid CorrelationId { get; private set; }
 
+    public PaymentMethod PaymentMethod { get; private set; }
+
+    public string? PaymentTransactionId { get; private set; }
+
+    public string? PaymentRefundStatus { get; private set; }
+
+    public string? RefundFailureReason { get; private set; }
+
     private Order()
     {
+        OrderCode = string.Empty;
+        Currency = "VND";
+        DeliveryAddress = null!;
         OrderItems = new List<OrderItem>();
         StatusHistories = new List<OrderStatusHistory>();
     }
@@ -49,13 +60,16 @@ public class Order : FullAuditedAggregateRoot<Guid>
         Guid customerId,
         Guid restaurantId,
         DeliveryAddress deliveryAddress,
-        Guid? correlationId = null)
+        Guid? correlationId = null,
+        PaymentMethod paymentMethod = PaymentMethod.MockPayment)
         : base(id)
     {
+        OrderCode = string.Empty;
         CustomerId = customerId;
         RestaurantId = restaurantId;
         DeliveryAddress = Check.NotNull(deliveryAddress, nameof(deliveryAddress));
         CorrelationId = correlationId ?? Guid.NewGuid();
+        PaymentMethod = paymentMethod;
 
         Status = OrderStatus.Draft;
         Version = 0;
@@ -155,7 +169,7 @@ public class Order : FullAuditedAggregateRoot<Guid>
         ChangeStatus(OrderStatus.Confirmed, "Order confirmed");
     }
 
-    public void Cancel(string reason = null)
+    public void Cancel(string? reason = null)
     {
         EnsureCanCancel();
 
@@ -164,7 +178,7 @@ public class Order : FullAuditedAggregateRoot<Guid>
 
     public void ForceCancel(string? reason = null)
     {
-        if (Status == OrderStatus.Completed || Status == OrderStatus.Cancelled || Status == OrderStatus.Refunded)
+        if (Status == OrderStatus.Completed || Status == OrderStatus.Cancelled || Status == OrderStatus.Refunded || Status == OrderStatus.Refunding)
         {
             throw new BusinessException(
                 code: OrderDomainErrorCodes.InvalidOrderStatus,
@@ -175,17 +189,108 @@ public class Order : FullAuditedAggregateRoot<Guid>
         ChangeStatus(OrderStatus.Cancelled, string.IsNullOrWhiteSpace(reason) ? "Admin Force Cancelled" : $"[Admin Hủy] {reason}");
     }
 
+    public void SetPaymentTransactionId(string? transactionId)
+    {
+        if (!string.IsNullOrWhiteSpace(transactionId))
+        {
+            PaymentTransactionId = transactionId.Trim();
+        }
+    }
+
+    /// <summary>
+    /// Marks that a paid cancelled order is awaiting asynchronous refund confirmation from Payment Service.
+    /// </summary>
+    public void MarkRefundPending()
+    {
+        PaymentRefundStatus = "PENDING";
+        RefundFailureReason = null;
+    }
+
+    /// <summary>
+    /// Transitions a completed order into Refunding state while waiting for Payment Service confirmation.
+    /// </summary>
+    public void RequestRefund(string? reason = null)
+    {
+        EnsureCanRefund();
+
+        PaymentRefundStatus = "PENDING";
+        RefundFailureReason = null;
+        ChangeStatus(OrderStatus.Refunding, string.IsNullOrWhiteSpace(reason) ? "Refund requested" : reason);
+    }
+
+    /// <summary>
+    /// Finalizes refund confirmation received from Payment Service.
+    /// Transitions Refunding -> Refunded, or marks PaymentRefundStatus = REFUNDED for a paid Cancelled order.
+    /// </summary>
+    public void CompleteRefund(string? refundReference = null, string? reason = null)
+    {
+        if (Status == OrderStatus.Refunding)
+        {
+            PaymentRefundStatus = "REFUNDED";
+            RefundFailureReason = null;
+            var note = string.IsNullOrWhiteSpace(refundReference)
+                ? (string.IsNullOrWhiteSpace(reason) ? "Order refunded" : reason)
+                : $"Order refunded (Ref: {refundReference})";
+            ChangeStatus(OrderStatus.Refunded, note);
+            return;
+        }
+
+        if (Status == OrderStatus.Cancelled)
+        {
+            PaymentRefundStatus = "REFUNDED";
+            RefundFailureReason = null;
+            var note = string.IsNullOrWhiteSpace(refundReference)
+                ? "Payment refund confirmed for cancelled order"
+                : $"Payment refund confirmed for cancelled order (Ref: {refundReference})";
+            AddStatusHistory(Status, Status, note);
+            return;
+        }
+
+        if (Status == OrderStatus.Refunded)
+        {
+            PaymentRefundStatus = "REFUNDED";
+            RefundFailureReason = null;
+            return;
+        }
+
+        throw new BusinessException(
+            code: OrderDomainErrorCodes.InvalidOrderStatus,
+            message: $"Cannot complete refund for order in status '{Status}'."
+        );
+    }
+
+    /// <summary>
+    /// Records a permanent refund failure reported by Payment Service for manual reconciliation.
+    /// </summary>
+    public void MarkRefundFailed(string? reason = null)
+    {
+        var normalizedReason = string.IsNullOrWhiteSpace(reason)
+            ? "Refund failed at payment provider."
+            : reason.Trim();
+
+        if (normalizedReason.Length > 500)
+        {
+            normalizedReason = normalizedReason[..500];
+        }
+
+        PaymentRefundStatus = "FAILED";
+        RefundFailureReason = normalizedReason;
+        AddStatusHistory(Status, Status, $"Payment refund failed: {normalizedReason}");
+    }
+
     public void Refund(string? reason = null)
     {
         EnsureCanRefund();
 
+        PaymentRefundStatus = "REFUNDED";
+        RefundFailureReason = null;
         ChangeStatus(OrderStatus.Refunded, reason ?? "Order refunded");
     }
 
     /// <summary>
     /// Reverts an order from processing state (e.g. Pending/WaitingStock) back to Draft status (e.g. when stock is rejected).
     /// </summary>
-    public void RevertToDraft(string reason = null)
+    public void RevertToDraft(string? reason = null)
     {
         if (Status == OrderStatus.Draft)
             return;
@@ -203,7 +308,7 @@ public class Order : FullAuditedAggregateRoot<Guid>
         if (Status == newStatus)
             return;
 
-        if (newStatus == OrderStatus.Confirmed || newStatus == OrderStatus.Cancelled || newStatus == OrderStatus.Refunded)
+        if (newStatus == OrderStatus.Confirmed || newStatus == OrderStatus.Cancelled || newStatus == OrderStatus.Refunded || newStatus == OrderStatus.Refunding)
             throw new BusinessException("UseConfirmOrCancelMethodInstead", "Vui lòng sử dụng phương thức Confirm, Cancel hoặc Refund chuyên dụng.");
 
         EnsureValidTransition(newStatus);
@@ -431,6 +536,14 @@ public class Order : FullAuditedAggregateRoot<Guid>
             {
                 OrderStatus.Completed,
                 OrderStatus.Cancelled
+            },
+            OrderStatus.Completed => new[]
+            {
+                OrderStatus.Refunding
+            },
+            OrderStatus.Refunding => new[]
+            {
+                OrderStatus.Refunded
             },
             _ => Array.Empty<OrderStatus>()
         };

@@ -1,3 +1,4 @@
+using QuickBite.Order.Domain.Enums;
 using QuickBite.Order.Domain.Orders.AggregateRoots;
 using QuickBite.Order.Domain.Orders.Entities;
 using QuickBite.Order.Domain.Orders.ValueObjects;
@@ -35,6 +36,11 @@ public partial class OrderMapper : MapperBase<Domain.Orders.AggregateRoots.Order
         return string.IsNullOrEmpty(source) 
             ? new System.Collections.Generic.List<string>() 
             : JsonSerializer.Deserialize<System.Collections.Generic.List<string>>(source) ?? new System.Collections.Generic.List<string>();
+    }
+
+    private string MapPaymentMethod(PaymentMethod source)
+    {
+        return source.ToCode();
     }
 
     [MapProperty(nameof(DeliveryAddress.FullName), nameof(DeliveryAddressDto.ReceiverName))]

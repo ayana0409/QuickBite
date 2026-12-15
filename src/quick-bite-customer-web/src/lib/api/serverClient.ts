@@ -131,6 +131,14 @@ export async function proxyResponse(backendResponse: Response): Promise<NextResp
     );
   }
 
+  if (
+    backendResponse.status === 204 ||
+    backendResponse.status === 205 ||
+    backendResponse.status === 304
+  ) {
+    return new NextResponse(null, { status: backendResponse.status });
+  }
+
   const data = await backendResponse.json().catch(() => ({ success: true }));
   return NextResponse.json(data, { status: backendResponse.status });
 }

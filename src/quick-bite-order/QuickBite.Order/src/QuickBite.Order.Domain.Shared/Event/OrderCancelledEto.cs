@@ -10,7 +10,15 @@ public class OrderCancelledEto
 
     public Guid OrderId { get; set; }
 
-    public string Reason { get; set; }
+    public string OrderCode { get; set; } = string.Empty;
+
+    public Guid CustomerId { get; set; }
+
+    public string PaymentMethod { get; set; } = "MOCK_PAYMENT";
+
+    public bool WasPaid { get; set; }
+
+    public string Reason { get; set; } = string.Empty;
 
     public Guid CorrelationId { get; set; }
 
