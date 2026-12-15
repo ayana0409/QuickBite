@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using QuickBite.Order.Extensions;
 using Serilog;
 using Serilog.Events;
 
@@ -35,6 +36,7 @@ public class Program
             await builder.AddApplicationAsync<OrderHttpApiHostModule>();
             var app = builder.Build();
             await app.InitializeApplicationAsync();
+            await app.AutoMigrateDatabaseAsync();
             await app.RunAsync();
             return 0;
         }
