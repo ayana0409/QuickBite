@@ -71,6 +71,7 @@ function getStepIndex(status?: string): number {
 
   if (s === 'cancelled' || s === 'rejected') return -1;
   if (s === 'refunded') return -2;
+  if (s === 'refunding') return -3;
 
   // Step 1: Đơn nháp
   if (s === 'draft') return 1;
@@ -97,8 +98,30 @@ export default function OrderStatusStepper({ currentStatus }: OrderStatusStepper
   const currentStep = getStepIndex(currentStatus);
   const isCancelled = currentStep === -1;
   const isRefunded = currentStep === -2;
+  const isRefunding = currentStep === -3;
   const s = (currentStatus || '').toLowerCase().trim();
   const isDraftOrStockIssue = s === 'draft';
+
+  // Render Special Refunding State
+  if (isRefunding) {
+    return (
+      <div className="w-full bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border border-amber-200 rounded-3xl p-5 sm:p-6 text-amber-900 animate-in fade-in">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/30">
+            <RotateCcw className="w-5 h-5 animate-spin" />
+          </div>
+          <div>
+            <h3 className="text-sm sm:text-base font-black text-amber-950">
+              Đang xử lý hoàn tiền
+            </h3>
+            <p className="text-xs text-amber-800 mt-0.5 font-medium">
+              Yêu cầu hoàn tiền đang được hệ thống xử lý tự động. Trạng thái sẽ cập nhật ngay khi hoàn tất.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Render Special Refunded State
   if (isRefunded) {

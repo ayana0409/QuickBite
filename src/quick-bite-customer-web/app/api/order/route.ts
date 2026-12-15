@@ -18,7 +18,18 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { restaurantId, deliveryAddress, deliveryLatitude, deliveryLongitude, items } = body;
+    const {
+      restaurantId,
+      deliveryAddress,
+      deliveryLatitude,
+      deliveryLongitude,
+      items,
+      paymentMethod,
+    } = body;
+
+    // Normalize supported payment methods before forwarding to Order Service
+    const normalizedPaymentMethod =
+      paymentMethod === 'WALLET' ? 'WALLET' : 'MOCK_PAYMENT';
 
     if (!restaurantId || !items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
@@ -67,6 +78,7 @@ export async function POST(req: NextRequest) {
     const payload = {
       restaurantId,
       customerId: session.user.id,
+      paymentMethod: normalizedPaymentMethod,
       deliveryAddress: {
         receiverName: deliveryAddress.receiverName?.trim() || session.user.name || 'Khách hàng',
         phoneNumber: deliveryAddress.phoneNumber?.trim() || '',
