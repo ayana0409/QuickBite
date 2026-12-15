@@ -64,14 +64,15 @@ async function refreshAccessToken(token: any) {
       };
     }
 
-    return {
+    const nextToken = {
       ...token,
       accessToken: refreshed.access_token,
-      idToken: refreshed.id_token ?? token.idToken,
       refreshToken: refreshed.refresh_token ?? token.refreshToken,
       accessTokenExpires: getTokenExpiryMs(refreshed.access_token, refreshed.expires_in),
       error: undefined,
     };
+    delete nextToken.idToken;
+    return nextToken;
   } catch (err: any) {
     console.error("❌ [NextAuth Refresh] Error refreshing access token:", err?.message || err);
     return {
@@ -143,7 +144,6 @@ export const authOptions: NextAuthOptions = {
             role: roles[0] || "Customer",
             roles: roles,
             accessToken: tokenData.access_token,
-            idToken: tokenData.id_token,
             refreshToken: tokenData.refresh_token,
             accessTokenExpires: getTokenExpiryMs(tokenData.access_token, tokenData.expires_in),
             provider: "credentials",
@@ -194,7 +194,6 @@ export const authOptions: NextAuthOptions = {
             role: roles[0] || "Customer",
             roles: roles,
             accessToken: credentials.accessToken,
-            idToken: credentials.idToken,
             refreshToken: credentials.refreshToken,
             accessTokenExpires: getTokenExpiryMs(credentials.accessToken),
             provider: "google",
@@ -306,13 +305,15 @@ export const authOptions: NextAuthOptions = {
   ],
   callbacks: {
     async jwt({ token, user, account }) {
+      // Do not persist idToken inside the session cookie to prevent HTTP 431 oversized headers
+      delete token.idToken;
+
       // Credentials provider: accessToken is on the user object returned from authorize()
       if (user) {
         token.id = user.id;
         token.role = user.role;
         token.roles = user.roles;
         token.accessToken = (user as any).accessToken;
-        token.idToken = (user as any).idToken;
         token.refreshToken = (user as any).refreshToken;
         token.accessTokenExpires =
           (user as any).accessTokenExpires || getTokenExpiryMs((user as any).accessToken);
@@ -326,7 +327,6 @@ export const authOptions: NextAuthOptions = {
       // SSO provider: accessToken comes from account.access_token — only overwrite when it exists.
       if (account && account.access_token) {
         token.accessToken = account.access_token;
-        token.idToken = account.id_token;
         token.refreshToken = account.refresh_token;
         token.accessTokenExpires = account.expires_at
           ? account.expires_at * 1000
@@ -380,7 +380,6 @@ export const authOptions: NextAuthOptions = {
       }
 
       session.accessToken = token.accessToken as string;
-      session.idToken = token.idToken as string;
       session.error = token.error as string;
 
       return session;

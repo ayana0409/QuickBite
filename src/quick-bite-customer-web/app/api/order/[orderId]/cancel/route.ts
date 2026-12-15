@@ -18,7 +18,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       { requireAuth: true },
       req
     );
-    return proxyResponse(response);
+    return await proxyResponse(response);
   } catch (error: any) {
     console.error('❌ [POST /api/order/[orderId]/cancel] Error:', error);
     return NextResponse.json(
