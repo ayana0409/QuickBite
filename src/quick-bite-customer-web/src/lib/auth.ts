@@ -15,6 +15,72 @@ export function parseJwt(token: string) {
   }
 }
 
+function getTokenExpiryMs(accessToken?: string, expiresInSeconds?: number): number {
+  const claims = accessToken ? parseJwt(accessToken) : null;
+  if (claims && typeof claims.exp === "number") {
+    return claims.exp * 1000;
+  }
+  const ttlSeconds = typeof expiresInSeconds === "number" && expiresInSeconds > 0 ? expiresInSeconds : 3600;
+  return Date.now() + ttlSeconds * 1000;
+}
+
+async function refreshAccessToken(token: any) {
+  if (!token?.refreshToken) {
+    return {
+      ...token,
+      error: "RefreshAccessTokenError",
+    };
+  }
+
+  try {
+    const body = new URLSearchParams();
+    body.append("grant_type", "refresh_token");
+    body.append("client_id", process.env.OIDC_CLIENT_ID || "quickbite_web");
+    body.append("client_secret", process.env.OIDC_CLIENT_SECRET || "1q2w3e*");
+    body.append("refresh_token", String(token.refreshToken));
+
+    const res = await fetch(`${identityUrl}/connect/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.warn("⚠️ [NextAuth Refresh] Token refresh failed:", res.status, errBody);
+      return {
+        ...token,
+        error: "RefreshAccessTokenError",
+      };
+    }
+
+    const refreshed = await res.json();
+    if (!refreshed?.access_token) {
+      return {
+        ...token,
+        error: "RefreshAccessTokenError",
+      };
+    }
+
+    return {
+      ...token,
+      accessToken: refreshed.access_token,
+      idToken: refreshed.id_token ?? token.idToken,
+      refreshToken: refreshed.refresh_token ?? token.refreshToken,
+      accessTokenExpires: getTokenExpiryMs(refreshed.access_token, refreshed.expires_in),
+      error: undefined,
+    };
+  } catch (err: any) {
+    console.error("❌ [NextAuth Refresh] Error refreshing access token:", err?.message || err);
+    return {
+      ...token,
+      error: "RefreshAccessTokenError",
+    };
+  }
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     // 1. Password Credentials Provider (Directly authenticates with Identity Service /connect/token)
@@ -34,7 +100,7 @@ export const authOptions: NextAuthOptions = {
         params.append("grant_type", "password");
         params.append("client_id", process.env.OIDC_CLIENT_ID || "quickbite_web");
         params.append("client_secret", process.env.OIDC_CLIENT_SECRET || "1q2w3e*");
-        params.append("scope", "openid profile email phone roles Identity");
+        params.append("scope", "openid profile email phone roles Identity offline_access");
         params.append("username", credentials.username.trim());
         params.append("password", credentials.password);
 
@@ -79,6 +145,7 @@ export const authOptions: NextAuthOptions = {
             accessToken: tokenData.access_token,
             idToken: tokenData.id_token,
             refreshToken: tokenData.refresh_token,
+            accessTokenExpires: getTokenExpiryMs(tokenData.access_token, tokenData.expires_in),
             provider: "credentials",
             isGoogle: false,
           };
@@ -129,6 +196,7 @@ export const authOptions: NextAuthOptions = {
             accessToken: credentials.accessToken,
             idToken: credentials.idToken,
             refreshToken: credentials.refreshToken,
+            accessTokenExpires: getTokenExpiryMs(credentials.accessToken),
             provider: "google",
             isGoogle: true,
           };
@@ -148,7 +216,7 @@ export const authOptions: NextAuthOptions = {
       authorization: {
         url: `${identityUrl}/connect/authorize`,
         params: {
-          scope: "openid email profile roles",
+          scope: "openid email profile roles Identity offline_access",
           response_type: "code",
         },
       },
@@ -246,9 +314,13 @@ export const authOptions: NextAuthOptions = {
         token.accessToken = (user as any).accessToken;
         token.idToken = (user as any).idToken;
         token.refreshToken = (user as any).refreshToken;
+        token.accessTokenExpires =
+          (user as any).accessTokenExpires || getTokenExpiryMs((user as any).accessToken);
         token.provider = (user as any).provider || "credentials";
         token.isGoogle = !!(user as any).isGoogle;
+        token.error = undefined;
         console.log("🎫 [JWT Callback] User logged in via provider:", token.provider);
+        return token;
       }
 
       // SSO provider: accessToken comes from account.access_token — only overwrite when it exists.
@@ -256,9 +328,12 @@ export const authOptions: NextAuthOptions = {
         token.accessToken = account.access_token;
         token.idToken = account.id_token;
         token.refreshToken = account.refresh_token;
-        token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : 0;
+        token.accessTokenExpires = account.expires_at
+          ? account.expires_at * 1000
+          : getTokenExpiryMs(account.access_token);
         token.provider = "oidc";
         token.isGoogle = false;
+        token.error = undefined;
 
         // Ensure token has role and id even if user object was partially populated
         if (!token.id && account.providerAccountId) {
@@ -279,9 +354,21 @@ export const authOptions: NextAuthOptions = {
           token.roles = roles;
         }
         console.log("🎫 [JWT Callback] SSO Account connected. Token has accessToken:", !!token.accessToken);
+        return token;
       }
 
-      return token;
+      // Return existing token if it is still valid for at least 60 seconds
+      const expiresAt =
+        typeof token.accessTokenExpires === "number" && token.accessTokenExpires > 0
+          ? token.accessTokenExpires
+          : getTokenExpiryMs(token.accessToken as string | undefined);
+
+      if (Date.now() < expiresAt - 60_000) {
+        return token;
+      }
+
+      // Access token expired or near expiry: attempt silent refresh
+      return refreshAccessToken(token);
     },
     async session({ session, token }) {
       if (session.user) {

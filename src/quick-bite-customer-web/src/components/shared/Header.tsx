@@ -30,6 +30,7 @@ export default function Header() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [mounted, setMounted] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const handledRefreshErrorRef = useRef<boolean>(false);
 
   const isAuthModalOpen = useUiStore((state) => state.isAuthModalOpen);
   const setAuthModalOpen = useUiStore((state) => state.setAuthModalOpen);
@@ -49,9 +50,20 @@ export default function Header() {
   // Clear cached wallet balances when the user signs out or session ends
   useEffect(() => {
     if (status === "unauthenticated") {
+      handledRefreshErrorRef.current = false;
       resetWallet();
     }
   }, [status, resetWallet]);
+
+  // Sign out stale sessions whose access token expired and cannot be refreshed
+  useEffect(() => {
+    if ((session as { error?: string } | null)?.error === "RefreshAccessTokenError" && !handledRefreshErrorRef.current) {
+      handledRefreshErrorRef.current = true;
+      setDropdownOpen(false);
+      resetWallet();
+      signOut({ redirect: false });
+    }
+  }, [session, resetWallet]);
 
   // Fetch or reuse cached wallet balances whenever the user opens the account dropdown
   useEffect(() => {
