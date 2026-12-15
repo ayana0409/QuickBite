@@ -16,6 +16,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,12 +37,17 @@ public class PaymentEventConsumer {
     @KafkaListener(
             topics = "${app.kafka.topics.listen:order-events}",
             groupId = "${spring.kafka.consumer.group-id:payment-service-group}")
-    public void consumeOrderEvent(String message) {
-        log.info("Received Kafka message from order-events topic: {}", message);
+    public void consumeOrderEvent(
+            String message,
+            @Header(name = KafkaHeaders.RECEIVED_KEY, required = false) String kafkaKey) {
+        log.info("Received Kafka message from order-events topic (key={}): {}", kafkaKey, message);
         try {
             JsonNode root = objectMapper.readTree(message);
 
-            String eventType = root.hasNonNull("eventType") ? root.get("eventType").asText() : "";
+            String jsonEventType = root.hasNonNull("eventType") ? root.get("eventType").asText() : "";
+            String eventType = !jsonEventType.isBlank()
+                    ? jsonEventType.trim()
+                    : (kafkaKey != null ? kafkaKey.trim() : "");
             UUID eventId = resolveEventId(root, eventType);
 
             // Fast Inbox check before executing business logic
@@ -65,13 +72,18 @@ public class PaymentEventConsumer {
             }
 
             // 2. Handle order.refund-requested (and legacy order.refunded)
-            if ("order.refund-requested".equalsIgnoreCase(eventType) || "order.refunded".equalsIgnoreCase(eventType)) {
+            boolean isRefundRequested = "order.refund-requested".equalsIgnoreCase(eventType)
+                    || "order.refunded".equalsIgnoreCase(eventType)
+                    || (eventType.isEmpty() && root.hasNonNull("refundAmount"));
+
+            if (isRefundRequested) {
                 if (root.hasNonNull("orderId")) {
                     UUID orderId = UUID.fromString(root.get("orderId").asText());
                     String reason = root.hasNonNull("reason") ? root.get("reason").asText() : "Order refund requested";
                     processPaymentUseCase.refundPaymentByOrderId(orderId, reason);
-                    saveInboxRecordSafely(eventId, eventType.toLowerCase());
-                    log.info("Processed {} for OrderId: {}", eventType, orderId);
+                    String resolvedEventName = eventType.isEmpty() ? "order.refund-requested" : eventType.toLowerCase();
+                    saveInboxRecordSafely(eventId, resolvedEventName);
+                    log.info("Processed {} for OrderId: {}", resolvedEventName, orderId);
                 }
                 return;
             }

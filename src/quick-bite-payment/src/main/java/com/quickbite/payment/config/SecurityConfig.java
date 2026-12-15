@@ -1,6 +1,8 @@
 package com.quickbite.payment.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
 import com.quickbite.payment.adapter.in.web.dto.common.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -10,6 +12,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -36,6 +39,7 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Stateless OAuth2 Resource Server configuration validating RS256 JWT tokens against Identity JWKS.
  */
+@Slf4j
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
@@ -62,12 +66,16 @@ public class SecurityConfig {
                         .jwt(jwt -> jwt
                                 .decoder(jwtDecoder)
                                 .jwtAuthenticationConverter(jwtAuthenticationConverter()))
-                        .authenticationEntryPoint((req, res, ex) ->
-                                writeErrorResponse(req, res, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized: valid Bearer token is required."))
+                        .authenticationEntryPoint((req, res, ex) -> {
+                                log.warn("JWT authentication failed for {} {}: {}", req.getMethod(), req.getRequestURI(), ex.getMessage());
+                                writeErrorResponse(req, res, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized: valid Bearer token is required.");
+                        })
                 )
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((req, res, authEx) ->
-                                writeErrorResponse(req, res, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized: valid Bearer token is required."))
+                        .authenticationEntryPoint((req, res, authEx) -> {
+                                log.warn("JWT authentication failed for {} {}: {}", req.getMethod(), req.getRequestURI(), authEx.getMessage());
+                                writeErrorResponse(req, res, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized: valid Bearer token is required.");
+                        })
                         .accessDeniedHandler((req, res, accessEx) ->
                                 writeErrorResponse(req, res, HttpServletResponse.SC_FORBIDDEN, "Forbidden: you do not have permission to access this resource."))
                 );
@@ -79,6 +87,12 @@ public class SecurityConfig {
     public JwtDecoder jwtDecoder() {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwtProperties.getJwkSetUri())
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
+                // Accept OpenIddict RFC 9068 access token header type (at+jwt) as well as standard JWT
+                .jwtProcessorCustomizer(processor -> processor.setJWSTypeVerifier(
+                        new DefaultJOSEObjectTypeVerifier<>(
+                                new JOSEObjectType("at+jwt"),
+                                JOSEObjectType.JWT,
+                                null)))
                 .build();
 
         Set<String> validIssuers = jwtProperties.resolvedIssuers();
