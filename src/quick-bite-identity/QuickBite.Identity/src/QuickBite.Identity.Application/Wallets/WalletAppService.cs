@@ -446,6 +446,20 @@ public class WalletAppService : IdentityAppService, IWalletAppService
             throw new BusinessException(IdentityDomainErrorCodes.InvalidConversionRate);
         }
 
+        if (input.WelcomeBonusCredit < 0m ||
+            decimal.Round(input.WelcomeBonusCredit, 2) != input.WelcomeBonusCredit ||
+            input.WelcomeBonusPoints < 0L ||
+            (input.EnableWelcomeBonus && input.WelcomeBonusCredit <= 0m && input.WelcomeBonusPoints <= 0L))
+        {
+            throw new BusinessException(IdentityDomainErrorCodes.InvalidAmount);
+        }
+
+        if (input.WelcomeBonusCredit > input.MaxSingleCreditTopUp ||
+            input.WelcomeBonusPoints > input.MaxSinglePointOperation)
+        {
+            throw new BusinessException(IdentityDomainErrorCodes.AmountExceedsLimit);
+        }
+
         await _settingManager.SetGlobalAsync(
             IdentitySettings.EnableCreditToPoint,
             input.EnableCreditToPoint ? "true" : "false");
@@ -470,6 +484,15 @@ public class WalletAppService : IdentityAppService, IWalletAppService
         await _settingManager.SetGlobalAsync(
             IdentitySettings.MaxSinglePointOperation,
             input.MaxSinglePointOperation.ToString(CultureInfo.InvariantCulture));
+        await _settingManager.SetGlobalAsync(
+            IdentitySettings.EnableWelcomeBonus,
+            input.EnableWelcomeBonus ? "true" : "false");
+        await _settingManager.SetGlobalAsync(
+            IdentitySettings.WelcomeBonusCredit,
+            input.WelcomeBonusCredit.ToString(CultureInfo.InvariantCulture));
+        await _settingManager.SetGlobalAsync(
+            IdentitySettings.WelcomeBonusPoints,
+            input.WelcomeBonusPoints.ToString(CultureInfo.InvariantCulture));
 
         var updated = await _walletManager.GetSettingsAsync();
         return MapConversionPolicy(updated);
@@ -600,7 +623,10 @@ public class WalletAppService : IdentityAppService, IWalletAppService
             MaxSingleCreditTopUp = settings.MaxSingleCreditTopUp,
             MaxSingleCreditDeduct = settings.MaxSingleCreditDeduct,
             MaxSingleConversionCredit = settings.MaxSingleConversionCredit,
-            MaxSinglePointOperation = settings.MaxSinglePointOperation
+            MaxSinglePointOperation = settings.MaxSinglePointOperation,
+            EnableWelcomeBonus = settings.EnableWelcomeBonus,
+            WelcomeBonusCredit = settings.WelcomeBonusCredit,
+            WelcomeBonusPoints = settings.WelcomeBonusPoints
         };
     }
 

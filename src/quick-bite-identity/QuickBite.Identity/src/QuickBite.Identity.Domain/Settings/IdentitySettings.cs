@@ -16,4 +16,9 @@ public static class IdentitySettings
     public const string MaxSingleCreditDeduct = WalletPrefix + ".MaxSingleCreditDeduct";
     public const string MaxSingleConversionCredit = WalletPrefix + ".MaxSingleConversionCredit";
     public const string MaxSinglePointOperation = WalletPrefix + ".MaxSinglePointOperation";
+
+    // New account welcome bonus settings
+    public const string EnableWelcomeBonus = WalletPrefix + ".EnableWelcomeBonus";
+    public const string WelcomeBonusCredit = WalletPrefix + ".WelcomeBonusCredit";
+    public const string WelcomeBonusPoints = WalletPrefix + ".WelcomeBonusPoints";
 }

@@ -33,6 +33,9 @@ public class ConversionPolicyDto
     public decimal MaxSingleCreditDeduct { get; set; }
     public decimal MaxSingleConversionCredit { get; set; }
     public long MaxSinglePointOperation { get; set; }
+    public bool EnableWelcomeBonus { get; set; }
+    public decimal WelcomeBonusCredit { get; set; }
+    public long WelcomeBonusPoints { get; set; }
 }
 
 /// <summary>

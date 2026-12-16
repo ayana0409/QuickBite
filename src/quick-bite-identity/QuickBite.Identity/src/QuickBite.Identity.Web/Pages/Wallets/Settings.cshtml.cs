@@ -39,7 +39,10 @@ public class SettingsModel : AbpPageModel
             MaxSingleCreditTopUp = policy.MaxSingleCreditTopUp,
             MaxSingleCreditDeduct = policy.MaxSingleCreditDeduct,
             MaxSingleConversionCredit = policy.MaxSingleConversionCredit,
-            MaxSinglePointOperation = policy.MaxSinglePointOperation
+            MaxSinglePointOperation = policy.MaxSinglePointOperation,
+            EnableWelcomeBonus = policy.EnableWelcomeBonus,
+            WelcomeBonusCredit = policy.WelcomeBonusCredit,
+            WelcomeBonusPoints = policy.WelcomeBonusPoints
         };
     }
 

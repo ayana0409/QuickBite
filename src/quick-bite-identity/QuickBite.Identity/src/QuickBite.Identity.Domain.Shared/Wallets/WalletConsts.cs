@@ -27,4 +27,22 @@ public static class WalletConsts
     public const int MaxReferenceIdLength = 128;
     public const int MaxReasonLength = 512;
     public const int MinAdminReasonLength = 10;
+
+    /// <summary>Actor scope key used to enforce one-time idempotent welcome bonus per user.</summary>
+    public const string WelcomeBonusActorScopeKey = "system:welcome-bonus";
+
+    /// <summary>Ledger reference type for new account welcome bonus transactions.</summary>
+    public const string WelcomeBonusReferenceType = "WELCOME_BONUS";
+
+    /// <summary>Default ledger reason recorded on welcome bonus transactions.</summary>
+    public const string WelcomeBonusDefaultReason = "Welcome bonus for new account registration";
+
+    /// <summary>IConfiguration path for environment fallback of welcome bonus toggle.</summary>
+    public const string WelcomeBonusEnabledConfigPath = "Wallet:WelcomeBonus:Enabled";
+
+    /// <summary>IConfiguration path for environment fallback of welcome bonus credit amount.</summary>
+    public const string WelcomeBonusCreditConfigPath = "Wallet:WelcomeBonus:Credit";
+
+    /// <summary>IConfiguration path for environment fallback of welcome bonus loyalty points.</summary>
+    public const string WelcomeBonusPointsConfigPath = "Wallet:WelcomeBonus:Points";
 }

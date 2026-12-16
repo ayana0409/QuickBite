@@ -271,7 +271,7 @@ public class UpdateWalletStatusInputDto : IValidatableObject
     }
 }
 
-public class UpdateConversionRateSettingsDto
+public class UpdateConversionRateSettingsDto : IValidatableObject
 {
     public bool EnableCreditToPoint { get; set; } = true;
 
@@ -294,4 +294,43 @@ public class UpdateConversionRateSettingsDto
 
     [Range(1, long.MaxValue)]
     public long MaxSinglePointOperation { get; set; } = 100000L;
+
+    public bool EnableWelcomeBonus { get; set; } = false;
+
+    [Range(0, double.MaxValue, ErrorMessage = "WelcomeBonusCredit cannot be negative.")]
+    public decimal WelcomeBonusCredit { get; set; } = 0m;
+
+    [Range(0, long.MaxValue, ErrorMessage = "WelcomeBonusPoints cannot be negative.")]
+    public long WelcomeBonusPoints { get; set; } = 0L;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (WelcomeBonusCredit < 0m || decimal.Round(WelcomeBonusCredit, 2) != WelcomeBonusCredit)
+        {
+            yield return new ValidationResult(
+                "WelcomeBonusCredit must be non-negative and have at most 2 decimal places.",
+                new[] { nameof(WelcomeBonusCredit) });
+        }
+
+        if (WelcomeBonusCredit > MaxSingleCreditTopUp)
+        {
+            yield return new ValidationResult(
+                "WelcomeBonusCredit cannot exceed MaxSingleCreditTopUp.",
+                new[] { nameof(WelcomeBonusCredit) });
+        }
+
+        if (WelcomeBonusPoints > MaxSinglePointOperation)
+        {
+            yield return new ValidationResult(
+                "WelcomeBonusPoints cannot exceed MaxSinglePointOperation.",
+                new[] { nameof(WelcomeBonusPoints) });
+        }
+
+        if (EnableWelcomeBonus && WelcomeBonusCredit <= 0m && WelcomeBonusPoints <= 0L)
+        {
+            yield return new ValidationResult(
+                "At least one of WelcomeBonusCredit or WelcomeBonusPoints must be greater than zero when welcome bonus is enabled.",
+                new[] { nameof(WelcomeBonusCredit), nameof(WelcomeBonusPoints) });
+        }
+    }
 }

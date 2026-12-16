@@ -93,6 +93,36 @@
             </div>
         </div>
 
+        <div class="card mb-4">
+            <div class="card-header py-3">New account welcome bonus</div>
+            <div class="card-body p-4">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" asp-for="Input.EnableWelcomeBonus" id="switchWelcomeBonus" />
+                    <label class="form-check-label fw-semibold" for="switchWelcomeBonus">
+                        Enable welcome bonus for newly created accounts
+                    </label>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Input.WelcomeBonusCredit" class="form-label small">Welcome credit amount (VND)</label>
+                        <input asp-for="Input.WelcomeBonusCredit" class="form-control wallet-num" type="number" step="0.01" min="0" required />
+                        <span asp-validation-for="Input.WelcomeBonusCredit" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="Input.WelcomeBonusPoints" class="form-label small">Welcome loyalty points (pts)</label>
+                        <input asp-for="Input.WelcomeBonusPoints" class="form-control wallet-num" type="number" step="1" min="0" required />
+                        <span asp-validation-for="Input.WelcomeBonusPoints" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div class="form-text text-muted small mt-3">
+                    Granted once per newly created active account after enabling (not applied retroactively). When not saved here, values fall back to environment configuration (<code>Wallet__WelcomeBonus__Enabled</code>, <code>Wallet__WelcomeBonus__Credit</code>, <code>Wallet__WelcomeBonus__Points</code>), or remain disabled (0) if unconfigured.
+                </div>
+            </div>
+        </div>
+
         <div class="d-flex justify-content-end gap-2">
             <button type="submit" class="btn btn-primary px-4">
                 <i class="fas fa-save me-1" aria-hidden="true"></i>Save settings

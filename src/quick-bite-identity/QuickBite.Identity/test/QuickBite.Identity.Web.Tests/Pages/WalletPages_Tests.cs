@@ -201,7 +201,10 @@ public class WalletPages_Tests
                 MaxSingleCreditTopUp = 50_000_000m,
                 MaxSingleCreditDeduct = 20_000_000m,
                 MaxSingleConversionCredit = 10_000_000m,
-                MaxSinglePointOperation = 100_000L
+                MaxSinglePointOperation = 100_000L,
+                EnableWelcomeBonus = true,
+                WelcomeBonusCredit = 50_000m,
+                WelcomeBonusPoints = 10L
             }
         }));
 
@@ -213,6 +216,9 @@ public class WalletPages_Tests
         await model.OnGetAsync();
         model.CanViewWallets.ShouldBeTrue();
         model.Input.CreditToPointRate.ShouldBe(100_000m);
+        model.Input.EnableWelcomeBonus.ShouldBeTrue();
+        model.Input.WelcomeBonusCredit.ShouldBe(50_000m);
+        model.Input.WelcomeBonusPoints.ShouldBe(10L);
 
         var postResult = await model.OnPostAsync();
         postResult.ShouldBeOfType<RedirectToPageResult>();

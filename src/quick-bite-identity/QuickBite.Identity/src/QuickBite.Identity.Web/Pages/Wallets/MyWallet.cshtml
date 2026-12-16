@@ -180,6 +180,7 @@
                         <option value="@WalletTransactionType.ConvertOut" selected="@(Model.TransactionType == WalletTransactionType.ConvertOut)">ConvertOut</option>
                         <option value="@WalletTransactionType.ConvertIn" selected="@(Model.TransactionType == WalletTransactionType.ConvertIn)">ConvertIn</option>
                         <option value="@WalletTransactionType.AdminAdjust" selected="@(Model.TransactionType == WalletTransactionType.AdminAdjust)">AdminAdjust</option>
+                        <option value="@WalletTransactionType.WelcomeBonus" selected="@(Model.TransactionType == WalletTransactionType.WelcomeBonus)">WelcomeBonus</option>
                     </select>
                 </div>
 
@@ -218,6 +219,7 @@
                                 {
                                     WalletTransactionType.TopUp => "tx-topup",
                                     WalletTransactionType.Reward => "tx-reward",
+                                    WalletTransactionType.WelcomeBonus => "tx-reward",
                                     WalletTransactionType.Refund => "tx-refund",
                                     WalletTransactionType.Deduct => "tx-deduct",
                                     WalletTransactionType.ConvertOut => "tx-convert",

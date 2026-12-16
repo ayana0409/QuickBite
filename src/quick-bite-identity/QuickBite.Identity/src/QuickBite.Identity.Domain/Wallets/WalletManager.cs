@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using QuickBite.Identity.Settings;
 using Volo.Abp;
 using Volo.Abp.Domain.Services;
@@ -22,21 +24,25 @@ public class WalletManager : DomainService
     private readonly IWalletTransactionRepository _transactionRepository;
     private readonly IIdentityUserRepository _userRepository;
     private readonly ISettingProvider _settingProvider;
+    private readonly IConfiguration _configuration;
 
     public WalletManager(
         IUserWalletRepository walletRepository,
         IWalletTransactionRepository transactionRepository,
         IIdentityUserRepository userRepository,
-        ISettingProvider settingProvider)
+        ISettingProvider settingProvider,
+        IConfiguration configuration)
     {
         _walletRepository = walletRepository;
         _transactionRepository = transactionRepository;
         _userRepository = userRepository;
         _settingProvider = settingProvider;
+        _configuration = configuration;
     }
 
     /// <summary>
-    /// Loads current conversion rates and per-operation safety limits from ABP settings.
+    /// Loads current conversion rates, safety limits, and welcome bonus settings
+    /// (DB settings take precedence, falling back to environment configuration, and defaulting to disabled).
     /// </summary>
     public virtual async Task<WalletSettingsSnapshot> GetSettingsAsync(CancellationToken cancellationToken = default)
     {
@@ -50,6 +56,10 @@ public class WalletManager : DomainService
         var maxSingleConversionCredit = await GetDecimalSettingAsync(IdentitySettings.MaxSingleConversionCredit, 10000000m);
         var maxSinglePointOperation = await GetLongSettingAsync(IdentitySettings.MaxSinglePointOperation, 100000L);
 
+        var welcomeBonusCredit = await GetWelcomeBonusCreditAsync();
+        var welcomeBonusPoints = await GetWelcomeBonusPointsAsync();
+        var enableWelcomeBonus = await GetWelcomeBonusEnabledAsync(welcomeBonusCredit, welcomeBonusPoints);
+
         return new WalletSettingsSnapshot(
             enableCreditToPoint,
             creditToPointRate,
@@ -58,7 +68,10 @@ public class WalletManager : DomainService
             maxSingleCreditTopUp,
             maxSingleCreditDeduct,
             maxSingleConversionCredit,
-            maxSinglePointOperation);
+            maxSinglePointOperation,
+            enableWelcomeBonus,
+            welcomeBonusCredit,
+            welcomeBonusPoints);
     }
 
     /// <summary>
@@ -1002,6 +1015,128 @@ public class WalletManager : DomainService
         return new WalletSingleOperationResult(wallet, tx, false, amount);
     }
 
+    /// <summary>
+    /// Grants the configured one-time welcome credit and/or loyalty points to a newly created active user.
+    /// Returns null without creating a wallet row when welcome bonus is disabled or configured amounts are zero.
+    /// </summary>
+    public virtual async Task<WalletWelcomeBonusResult?> GrantWelcomeBonusAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var settings = await GetSettingsAsync(cancellationToken);
+        if (!settings.EnableWelcomeBonus ||
+            (settings.WelcomeBonusCredit <= 0m && settings.WelcomeBonusPoints <= 0L))
+        {
+            return null;
+        }
+
+        var actorScopeKey = WalletConsts.WelcomeBonusActorScopeKey;
+        var idempotencyKey = $"welcome-bonus:{userId:D}";
+        var referenceId = userId.ToString("D");
+
+        var existing = await _transactionRepository.FindByIdempotencyKeyAsync(
+            actorScopeKey,
+            idempotencyKey,
+            cancellationToken);
+
+        if (existing.Count > 0)
+        {
+            var walletSnapshot = await _walletRepository.EnsureExistsAndLockAsync(userId, cancellationToken);
+            var existingCreditTx = existing.FirstOrDefault(x => x.AssetType == WalletAssetType.Credit);
+            var existingPointTx = existing.FirstOrDefault(x => x.AssetType == WalletAssetType.Point);
+
+            return new WalletWelcomeBonusResult(
+                walletSnapshot,
+                existingCreditTx,
+                existingPointTx,
+                existing[0].CorrelationBatchId,
+                true,
+                existingCreditTx?.Amount ?? 0m,
+                existingPointTx != null ? (long)existingPointTx.Amount : 0L);
+        }
+
+        await EnsureUserEligibleAsync(userId, requireActiveUser: true, cancellationToken);
+        var wallet = await _walletRepository.EnsureExistsAndLockAsync(userId, cancellationToken);
+
+        var batchId = GuidGenerator.Create();
+        var requestHash = RequestHashHelper.ComputeHash(
+            "WELCOME_BONUS",
+            userId,
+            "COMBINED",
+            settings.WelcomeBonusCredit > 0m ? settings.WelcomeBonusCredit : null,
+            settings.WelcomeBonusPoints > 0L ? settings.WelcomeBonusPoints : null,
+            null,
+            WalletConsts.WelcomeBonusReferenceType,
+            referenceId);
+
+        short entrySequence = 1;
+        WalletTransaction? creditTx = null;
+        WalletTransaction? pointTx = null;
+
+        if (settings.WelcomeBonusCredit > 0m)
+        {
+            var (creditBefore, creditAfter) = wallet.AddCredit(settings.WelcomeBonusCredit);
+            creditTx = new WalletTransaction(
+                GuidGenerator.Create(),
+                wallet.Id,
+                userId,
+                batchId,
+                entrySequence++,
+                WalletAssetType.Credit,
+                WalletTransactionType.WelcomeBonus,
+                WalletTransactionDirection.In,
+                settings.WelcomeBonusCredit,
+                creditBefore,
+                creditAfter,
+                idempotencyKey,
+                actorScopeKey,
+                requestHash,
+                clientId: null,
+                referenceType: WalletConsts.WelcomeBonusReferenceType,
+                referenceId: referenceId,
+                reason: WalletConsts.WelcomeBonusDefaultReason);
+
+            await _transactionRepository.InsertAsync(creditTx, autoSave: false, cancellationToken: cancellationToken);
+        }
+
+        if (settings.WelcomeBonusPoints > 0L)
+        {
+            var (pointsBefore, pointsAfter) = wallet.AddPoints(settings.WelcomeBonusPoints);
+            pointTx = new WalletTransaction(
+                GuidGenerator.Create(),
+                wallet.Id,
+                userId,
+                batchId,
+                entrySequence++,
+                WalletAssetType.Point,
+                WalletTransactionType.WelcomeBonus,
+                WalletTransactionDirection.In,
+                settings.WelcomeBonusPoints,
+                pointsBefore,
+                pointsAfter,
+                idempotencyKey,
+                actorScopeKey,
+                requestHash,
+                clientId: null,
+                referenceType: WalletConsts.WelcomeBonusReferenceType,
+                referenceId: referenceId,
+                reason: WalletConsts.WelcomeBonusDefaultReason);
+
+            await _transactionRepository.InsertAsync(pointTx, autoSave: false, cancellationToken: cancellationToken);
+        }
+
+        await _walletRepository.UpdateAsync(wallet, autoSave: true, cancellationToken: cancellationToken);
+
+        return new WalletWelcomeBonusResult(
+            wallet,
+            creditTx,
+            pointTx,
+            batchId,
+            false,
+            creditTx?.Amount ?? 0m,
+            pointTx != null ? (long)pointTx.Amount : 0L);
+    }
+
     public virtual async Task<UserWallet> SetWalletStatusAsync(
         Guid userId,
         WalletStatus status,
@@ -1080,5 +1215,94 @@ public class WalletManager : DomainService
         return long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0L
             ? parsed
             : fallback;
+    }
+
+    private async Task<decimal> GetWelcomeBonusCreditAsync()
+    {
+        var dbRaw = await _settingProvider.GetOrNullAsync(IdentitySettings.WelcomeBonusCredit);
+        if (dbRaw != null)
+        {
+            return TryParseNonNegativeCredit(dbRaw, "DB setting", IdentitySettings.WelcomeBonusCredit);
+        }
+
+        var envRaw = _configuration[WalletConsts.WelcomeBonusCreditConfigPath];
+        return TryParseNonNegativeCredit(envRaw, "configuration", WalletConsts.WelcomeBonusCreditConfigPath);
+    }
+
+    private async Task<long> GetWelcomeBonusPointsAsync()
+    {
+        var dbRaw = await _settingProvider.GetOrNullAsync(IdentitySettings.WelcomeBonusPoints);
+        if (dbRaw != null)
+        {
+            return TryParseNonNegativePoints(dbRaw, "DB setting", IdentitySettings.WelcomeBonusPoints);
+        }
+
+        var envRaw = _configuration[WalletConsts.WelcomeBonusPointsConfigPath];
+        return TryParseNonNegativePoints(envRaw, "configuration", WalletConsts.WelcomeBonusPointsConfigPath);
+    }
+
+    private async Task<bool> GetWelcomeBonusEnabledAsync(decimal credit, long points)
+    {
+        var dbRaw = await _settingProvider.GetOrNullAsync(IdentitySettings.EnableWelcomeBonus);
+        if (dbRaw != null)
+        {
+            if (bool.TryParse(dbRaw, out var dbEnabled))
+            {
+                return dbEnabled;
+            }
+
+            Logger.LogWarning("Invalid boolean value '{Value}' for DB setting '{Setting}'. Disabling welcome bonus.", dbRaw, IdentitySettings.EnableWelcomeBonus);
+            return false;
+        }
+
+        var envRaw = _configuration[WalletConsts.WelcomeBonusEnabledConfigPath];
+        if (!string.IsNullOrWhiteSpace(envRaw))
+        {
+            if (bool.TryParse(envRaw.Trim(), out var envEnabled))
+            {
+                return envEnabled;
+            }
+
+            Logger.LogWarning("Invalid boolean value '{Value}' for configuration '{Path}'. Disabling welcome bonus.", envRaw, WalletConsts.WelcomeBonusEnabledConfigPath);
+            return false;
+        }
+
+        // When Enabled is omitted from environment config, automatically enable if positive credit or points are configured.
+        return credit > 0m || points > 0L;
+    }
+
+    private decimal TryParseNonNegativeCredit(string? raw, string source, string key)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return 0m;
+        }
+
+        if (decimal.TryParse(raw.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) &&
+            parsed >= 0m &&
+            decimal.Round(parsed, 2) == parsed)
+        {
+            return parsed;
+        }
+
+        Logger.LogWarning("Invalid welcome bonus credit value '{Value}' from {Source} '{Key}'. Falling back to 0.", raw, source, key);
+        return 0m;
+    }
+
+    private long TryParseNonNegativePoints(string? raw, string source, string key)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return 0L;
+        }
+
+        if (long.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
+            parsed >= 0L)
+        {
+            return parsed;
+        }
+
+        Logger.LogWarning("Invalid welcome bonus points value '{Value}' from {Source} '{Key}'. Falling back to 0.", raw, source, key);
+        return 0L;
     }
 }

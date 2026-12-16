@@ -13,7 +13,22 @@ public sealed record WalletSettingsSnapshot(
     decimal MaxSingleCreditTopUp,
     decimal MaxSingleCreditDeduct,
     decimal MaxSingleConversionCredit,
-    long MaxSinglePointOperation);
+    long MaxSinglePointOperation,
+    bool EnableWelcomeBonus = false,
+    decimal WelcomeBonusCredit = 0m,
+    long WelcomeBonusPoints = 0L);
+
+/// <summary>
+/// Domain result for one-time welcome bonus provisioning on newly created accounts.
+/// </summary>
+public sealed record WalletWelcomeBonusResult(
+    UserWallet Wallet,
+    WalletTransaction? CreditTransaction,
+    WalletTransaction? PointTransaction,
+    Guid CorrelationBatchId,
+    bool IsIdempotentReplay,
+    decimal CreditGranted,
+    long PointsGranted);
 
 /// <summary>
 /// Domain result for single-asset wallet operations (TopUp, Deduct, Reward, Refund, AdminAdjust).

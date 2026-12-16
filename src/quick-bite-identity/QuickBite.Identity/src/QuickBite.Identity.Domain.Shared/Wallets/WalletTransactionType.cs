@@ -24,5 +24,8 @@ public enum WalletTransactionType : short
     ConvertIn = 6,
 
     /// <summary>Manual positive or negative adjustment performed by a system administrator.</summary>
-    AdminAdjust = 7
+    AdminAdjust = 7,
+
+    /// <summary>Welcome credit or point bonus granted upon new account creation.</summary>
+    WelcomeBonus = 8
 }

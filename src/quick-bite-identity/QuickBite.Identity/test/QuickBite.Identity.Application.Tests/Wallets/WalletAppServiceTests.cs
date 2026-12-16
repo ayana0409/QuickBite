@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using QuickBite.Identity.MyProfile;
 using QuickBite.Identity.Wallets.Dtos;
 using Shouldly;
@@ -11,6 +12,7 @@ using Volo.Abp;
 using Volo.Abp.Identity;
 using Volo.Abp.Modularity;
 using Volo.Abp.Security.Claims;
+using Volo.Abp.Settings;
 using Xunit;
 
 namespace QuickBite.Identity.Wallets;
@@ -700,5 +702,200 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
         adminTx.TotalCount.ShouldBe(1);
         adminTx.Items[0].IdempotencyKey.ShouldBe(idemKey);
         adminTx.Items[0].ActorScopeKey.ShouldBe("client:quickbite_wallet_service");
+    }
+
+    [Fact]
+    public async Task WelcomeBonus_When_Unconfigured_Should_Not_Provision_Wallet_Or_Grant_Assets()
+    {
+        var user = await CreateActiveUserAsync("nobonus");
+        var walletRepo = GetRequiredService<IUserWalletRepository>();
+
+        var persistedWallet = await walletRepo.FindByUserIdAsync(user.Id);
+        persistedWallet.ShouldBeNull();
+
+        using (UseUserPrincipal(user))
+        {
+            var wallet = await _walletAppService.GetMyWalletAsync();
+            wallet.CreditBalance.ShouldBe(0m);
+            wallet.PointBalance.ShouldBe(0L);
+            wallet.ConversionPolicy.EnableWelcomeBonus.ShouldBeFalse();
+            wallet.ConversionPolicy.WelcomeBonusCredit.ShouldBe(0m);
+            wallet.ConversionPolicy.WelcomeBonusPoints.ShouldBe(0L);
+        }
+    }
+
+    [Fact]
+    public async Task WelcomeBonus_Enabled_Via_Settings_Should_Grant_Credit_And_Points_Idempotently()
+    {
+        // 1. Grant credit + points on new user creation
+        await _walletAppService.UpdateConversionRateSettingsAsync(new UpdateConversionRateSettingsDto
+        {
+            EnableCreditToPoint = true,
+            CreditToPointRate = 100_000m,
+            EnablePointToCredit = false,
+            PointToCreditRate = 1_000m,
+            MaxSingleCreditTopUp = 50_000_000m,
+            MaxSingleCreditDeduct = 20_000_000m,
+            MaxSingleConversionCredit = 10_000_000m,
+            MaxSinglePointOperation = 100_000L,
+            EnableWelcomeBonus = true,
+            WelcomeBonusCredit = 50_000m,
+            WelcomeBonusPoints = 10L
+        });
+
+        var userBoth = await CreateActiveUserAsync("wb_both");
+        using (UseUserPrincipal(userBoth))
+        {
+            var wallet = await _walletAppService.GetMyWalletAsync();
+            wallet.CreditBalance.ShouldBe(50_000m);
+            wallet.PointBalance.ShouldBe(10L);
+
+            var txs = await _walletAppService.GetMyTransactionsAsync(new GetWalletTransactionsInput
+            {
+                TransactionType = WalletTransactionType.WelcomeBonus,
+                MaxResultCount = 10
+            });
+            txs.TotalCount.ShouldBe(2);
+            txs.Items.Select(x => x.CorrelationBatchId).Distinct().Count().ShouldBe(1);
+            txs.Items.Select(x => x.EntrySequence).OrderBy(x => x).ShouldBe(new short[] { 1, 2 });
+            txs.Items.ShouldContain(x => x.AssetType == WalletAssetType.Credit && x.Amount == 50_000m);
+            txs.Items.ShouldContain(x => x.AssetType == WalletAssetType.Point && x.Amount == 10m);
+        }
+
+        // Verify idempotency: second invocation must replay without adding balance
+        var walletManager = GetRequiredService<WalletManager>();
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var replay = await walletManager.GrantWelcomeBonusAsync(userBoth.Id);
+            replay.ShouldNotBeNull();
+            replay.IsIdempotentReplay.ShouldBeTrue();
+            replay.Wallet.CreditBalance.ShouldBe(50_000m);
+            replay.Wallet.PointBalance.ShouldBe(10L);
+        });
+
+        // 2. Grant credit only
+        await _walletAppService.UpdateConversionRateSettingsAsync(new UpdateConversionRateSettingsDto
+        {
+            EnableWelcomeBonus = true,
+            WelcomeBonusCredit = 25_000m,
+            WelcomeBonusPoints = 0L
+        });
+
+        var userCreditOnly = await CreateActiveUserAsync("wb_cred");
+        using (UseUserPrincipal(userCreditOnly))
+        {
+            var wallet = await _walletAppService.GetMyWalletAsync();
+            wallet.CreditBalance.ShouldBe(25_000m);
+            wallet.PointBalance.ShouldBe(0L);
+            var txs = await _walletAppService.GetMyTransactionsAsync(new GetWalletTransactionsInput());
+            txs.TotalCount.ShouldBe(1);
+            txs.Items[0].TransactionType.ShouldBe(WalletTransactionType.WelcomeBonus);
+            txs.Items[0].AssetType.ShouldBe(WalletAssetType.Credit);
+        }
+
+        // 3. Grant points only
+        await _walletAppService.UpdateConversionRateSettingsAsync(new UpdateConversionRateSettingsDto
+        {
+            EnableWelcomeBonus = true,
+            WelcomeBonusCredit = 0m,
+            WelcomeBonusPoints = 15L
+        });
+
+        var userPointsOnly = await CreateActiveUserAsync("wb_pts");
+        using (UseUserPrincipal(userPointsOnly))
+        {
+            var wallet = await _walletAppService.GetMyWalletAsync();
+            wallet.CreditBalance.ShouldBe(0m);
+            wallet.PointBalance.ShouldBe(15L);
+            var txs = await _walletAppService.GetMyTransactionsAsync(new GetWalletTransactionsInput());
+            txs.TotalCount.ShouldBe(1);
+            txs.Items[0].TransactionType.ShouldBe(WalletTransactionType.WelcomeBonus);
+            txs.Items[0].AssetType.ShouldBe(WalletAssetType.Point);
+        }
+
+        // 4. Reject enabling welcome bonus with zero amounts
+        await Should.ThrowAsync<Volo.Abp.Validation.AbpValidationException>(() =>
+            _walletAppService.UpdateConversionRateSettingsAsync(new UpdateConversionRateSettingsDto
+            {
+                EnableWelcomeBonus = true,
+                WelcomeBonusCredit = 0m,
+                WelcomeBonusPoints = 0L
+            }));
+    }
+
+    [Fact]
+    public async Task WelcomeBonus_Should_Fallback_To_Environment_Configuration_And_Allow_DB_Override()
+    {
+        var walletRepo = GetRequiredService<IUserWalletRepository>();
+        var txRepo = GetRequiredService<IWalletTransactionRepository>();
+        var userRepo = GetRequiredService<IIdentityUserRepository>();
+        var settingProvider = GetRequiredService<ISettingProvider>();
+
+        WalletManager CreateManagerWithEnv(Dictionary<string, string?> envValues)
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(envValues)
+                .Build();
+            var mgr = new WalletManager(walletRepo, txRepo, userRepo, settingProvider, config)
+            {
+                LazyServiceProvider = GetRequiredService<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>()
+            };
+            return mgr;
+        }
+
+        // 1. Auto-enabled when Credit/Points > 0 and Enabled is omitted
+        var envAutoMgr = CreateManagerWithEnv(new Dictionary<string, string?>
+        {
+            [WalletConsts.WelcomeBonusCreditConfigPath] = "30000",
+            [WalletConsts.WelcomeBonusPointsConfigPath] = "5"
+        });
+        var userEnv = await CreateActiveUserAsync("wb_env1");
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var res = await envAutoMgr.GrantWelcomeBonusAsync(userEnv.Id);
+            res.ShouldNotBeNull();
+            res.CreditGranted.ShouldBe(30_000m);
+            res.PointsGranted.ShouldBe(5L);
+            res.Wallet.CreditBalance.ShouldBe(30_000m);
+            res.Wallet.PointBalance.ShouldBe(5L);
+        });
+
+        // 2. Explicitly disabled via Enabled=false even when Credit > 0
+        var envDisabledMgr = CreateManagerWithEnv(new Dictionary<string, string?>
+        {
+            [WalletConsts.WelcomeBonusEnabledConfigPath] = "false",
+            [WalletConsts.WelcomeBonusCreditConfigPath] = "30000"
+        });
+        var userEnvDisabled = await CreateActiveUserAsync("wb_env2");
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var res = await envDisabledMgr.GrantWelcomeBonusAsync(userEnvDisabled.Id);
+            res.ShouldBeNull();
+        });
+
+        // 3. Invalid/negative environment values safely fall back to 0 without throwing
+        var envInvalidMgr = CreateManagerWithEnv(new Dictionary<string, string?>
+        {
+            [WalletConsts.WelcomeBonusCreditConfigPath] = "-100",
+            [WalletConsts.WelcomeBonusPointsConfigPath] = "not-a-number"
+        });
+        var userEnvInvalid = await CreateActiveUserAsync("wb_env3");
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var res = await envInvalidMgr.GrantWelcomeBonusAsync(userEnvInvalid.Id);
+            res.ShouldBeNull();
+        });
+
+        // 4. DB settings override environment configuration
+        await _walletAppService.UpdateConversionRateSettingsAsync(new UpdateConversionRateSettingsDto
+        {
+            EnableWelcomeBonus = true,
+            WelcomeBonusCredit = 80_000m,
+            WelcomeBonusPoints = 20L
+        });
+        var dbSnapshot = await envAutoMgr.GetSettingsAsync();
+        dbSnapshot.EnableWelcomeBonus.ShouldBeTrue();
+        dbSnapshot.WelcomeBonusCredit.ShouldBe(80_000m);
+        dbSnapshot.WelcomeBonusPoints.ShouldBe(20L);
     }
 }
