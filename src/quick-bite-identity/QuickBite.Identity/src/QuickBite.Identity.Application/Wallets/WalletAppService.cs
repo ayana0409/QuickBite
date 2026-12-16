@@ -460,9 +460,10 @@ public class WalletAppService : IdentityAppService, IWalletAppService
             throw new BusinessException(IdentityDomainErrorCodes.AmountExceedsLimit);
         }
 
+        // Self-service Credit-to-Point conversion is permanently disabled.
         await _settingManager.SetGlobalAsync(
             IdentitySettings.EnableCreditToPoint,
-            input.EnableCreditToPoint ? "true" : "false");
+            "false");
         await _settingManager.SetGlobalAsync(
             IdentitySettings.CreditToPointRate,
             input.CreditToPointRate.ToString(CultureInfo.InvariantCulture));

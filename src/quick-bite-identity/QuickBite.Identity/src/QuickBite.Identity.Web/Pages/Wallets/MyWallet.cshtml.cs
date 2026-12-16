@@ -36,7 +36,7 @@ public class MyWalletModel : AbpPageModel
     public int TotalPages => TotalCount == 0 ? 1 : (int)Math.Ceiling((double)TotalCount / PageSize);
 
     [BindProperty]
-    public WalletConversionDirection ConvertDirection { get; set; } = WalletConversionDirection.CreditToPoint;
+    public WalletConversionDirection ConvertDirection { get; set; } = WalletConversionDirection.PointToCredit;
 
     [BindProperty]
     public decimal ConvertAmount { get; set; }
@@ -64,39 +64,29 @@ public class MyWalletModel : AbpPageModel
         TotalCount = txResult.TotalCount;
         Transactions = txResult.Items;
 
-        if (!Wallet.ConversionPolicy.EnableCreditToPoint && Wallet.ConversionPolicy.EnablePointToCredit)
-        {
-            ConvertDirection = WalletConversionDirection.PointToCredit;
-        }
+        ConvertDirection = WalletConversionDirection.PointToCredit;
     }
 
     public async Task<IActionResult> OnPostConvertAsync()
     {
         if (ConvertAmount <= 0m)
         {
-            Alerts.Danger("Conversion amount must be greater than zero.");
+            Alerts.Danger("Points to convert must be greater than zero.");
             return RedirectToPage();
         }
 
+        if (decimal.Truncate(ConvertAmount) != ConvertAmount)
+        {
+            Alerts.Danger("Points to convert must be a whole number.");
+            return RedirectToPage();
+        }
+
+        // Enforce Point-to-Credit conversion only regardless of submitted form fields.
         var input = new ConvertWalletAssetInputDto
         {
-            Direction = ConvertDirection
+            Direction = WalletConversionDirection.PointToCredit,
+            PointsToConvert = (long)ConvertAmount
         };
-
-        if (ConvertDirection == WalletConversionDirection.CreditToPoint)
-        {
-            input.CreditAmount = ConvertAmount;
-        }
-        else
-        {
-            if (decimal.Truncate(ConvertAmount) != ConvertAmount)
-            {
-                Alerts.Danger("Points to convert must be a whole number.");
-                return RedirectToPage();
-            }
-
-            input.PointsToConvert = (long)ConvertAmount;
-        }
 
         var idempotencyKey = string.IsNullOrWhiteSpace(ConvertIdempotencyKey)
             ? $"user-ui-{Guid.NewGuid():N}"
@@ -105,14 +95,7 @@ public class MyWalletModel : AbpPageModel
         try
         {
             var result = await _walletAppService.ConvertMyWalletAsync(input, idempotencyKey);
-            if (result.Direction == WalletConversionDirection.CreditToPoint)
-            {
-                Alerts.Success($"Converted {result.CreditDeducted:#,##0.##} VND into {result.PointsAdded:#,##0} loyalty points.");
-            }
-            else
-            {
-                Alerts.Success($"Converted {result.PointsDeducted:#,##0} points into {result.CreditAdded:#,##0.##} VND.");
-            }
+            Alerts.Success($"Converted {result.PointsDeducted:#,##0} points into {result.CreditAdded:#,##0.##} VND.");
         }
         catch (Exception ex)
         {

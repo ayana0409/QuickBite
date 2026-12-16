@@ -24,18 +24,13 @@
                 <div class="row g-4">
                     <div class="col-md-6">
                         <div class="p-3 rounded border border-white border-opacity-10 h-100">
-                            <div class="form-check form-switch mb-3">
-                                <input class="form-check-input" type="checkbox" role="switch" asp-for="Input.EnableCreditToPoint" id="switchCreditToPoint" />
-                                <label class="form-check-label fw-semibold" for="switchCreditToPoint">
-                                    Enable Credit to Point conversion
-                                </label>
-                            </div>
+                            <p class="fw-semibold mb-3">Spend earning rate</p>
 
-                            <label asp-for="Input.CreditToPointRate" class="form-label small">Credit required per 1 point (VND)</label>
+                            <label asp-for="Input.CreditToPointRate" class="form-label small">Order spend required per 1 loyalty point (VND)</label>
                             <input asp-for="Input.CreditToPointRate" class="form-control wallet-num" type="number" step="0.01" min="1" required />
                             <span asp-validation-for="Input.CreditToPointRate" class="text-danger small"></span>
                             <div class="form-text text-muted small mt-1">
-                                Default: 100,000 VND = 1 loyalty point. Remainder credit is preserved.
+                                Default: 100,000 VND spent = 1 loyalty point earned on eligible orders.
                             </div>
                         </div>
                     </div>
@@ -52,9 +47,8 @@
                             <label asp-for="Input.PointToCreditRate" class="form-label small">Credit granted per 1 point (VND)</label>
                             <input asp-for="Input.PointToCreditRate" class="form-control wallet-num" type="number" step="0.01" min="1" required />
                             <span asp-validation-for="Input.PointToCreditRate" class="text-danger small"></span>
-                            <div class="alert alert-warning py-2 px-3 small mt-3 mb-0">
-                                <i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i>
-                                Enabling Point to Credit conversion allows users to convert loyalty points back into spendable credit. Ensure PointToCreditRate stays strictly below CreditToPointRate to prevent cashback loops.
+                            <div class="form-text text-muted small mt-1">
+                                Default: 1 loyalty point = 100,000 VND credit when users convert points in My Wallet.
                             </div>
                         </div>
                     </div>

@@ -46,10 +46,11 @@ public class WalletManager : DomainService
     /// </summary>
     public virtual async Task<WalletSettingsSnapshot> GetSettingsAsync(CancellationToken cancellationToken = default)
     {
-        var enableCreditToPoint = await _settingProvider.GetAsync<bool>(IdentitySettings.EnableCreditToPoint, true);
+        // Self-service Credit-to-Point conversion is permanently disabled; only Point-to-Credit is allowed.
+        const bool enableCreditToPoint = false;
         var creditToPointRate = await GetDecimalSettingAsync(IdentitySettings.CreditToPointRate, 100000m);
-        var enablePointToCredit = await _settingProvider.GetAsync<bool>(IdentitySettings.EnablePointToCredit, false);
-        var pointToCreditRate = await GetDecimalSettingAsync(IdentitySettings.PointToCreditRate, 1000m);
+        var enablePointToCredit = await _settingProvider.GetAsync<bool>(IdentitySettings.EnablePointToCredit, true);
+        var pointToCreditRate = await GetDecimalSettingAsync(IdentitySettings.PointToCreditRate, 100000m);
 
         var maxSingleCreditTopUp = await GetDecimalSettingAsync(IdentitySettings.MaxSingleCreditTopUp, 50000000m);
         var maxSingleCreditDeduct = await GetDecimalSettingAsync(IdentitySettings.MaxSingleCreditDeduct, 20000000m);
@@ -712,72 +713,29 @@ public class WalletManager : DomainService
         var normalizedKey = RequestHashHelper.ValidateAndNormalizeIdempotencyKey(idempotencyKey);
         var settings = await GetSettingsAsync(cancellationToken);
 
-        decimal appliedRate;
-        decimal creditDelta;
-        long pointsDelta;
-
         if (direction == WalletConversionDirection.CreditToPoint)
         {
-            if (!settings.EnableCreditToPoint)
-            {
-                throw new BusinessException(IdentityDomainErrorCodes.ConversionDirectionDisabled);
-            }
-
-            appliedRate = settings.CreditToPointRate;
-
-            if (targetPoints.HasValue)
-            {
-                if (targetPoints.Value <= 0)
-                {
-                    throw new BusinessException(IdentityDomainErrorCodes.InvalidAmount);
-                }
-
-                pointsDelta = targetPoints.Value;
-                creditDelta = pointsDelta * appliedRate;
-            }
-            else if (creditAmount.HasValue)
-            {
-                UserWallet.ValidateCreditAmount(creditAmount.Value);
-                pointsDelta = (long)Math.Floor(creditAmount.Value / appliedRate);
-                if (pointsDelta <= 0)
-                {
-                    throw new BusinessException(IdentityDomainErrorCodes.BelowMinimumConversionUnit);
-                }
-
-                // Only deduct exact multiples of the conversion rate so remainder stays untouched in the wallet.
-                creditDelta = pointsDelta * appliedRate;
-            }
-            else
-            {
-                throw new BusinessException(IdentityDomainErrorCodes.InvalidAmount);
-            }
-
-            if (creditDelta > settings.MaxSingleConversionCredit)
-            {
-                throw new BusinessException(IdentityDomainErrorCodes.AmountExceedsLimit);
-            }
+            throw new BusinessException(IdentityDomainErrorCodes.ConversionDirectionDisabled);
         }
-        else
+
+        if (!settings.EnablePointToCredit)
         {
-            if (!settings.EnablePointToCredit)
-            {
-                throw new BusinessException(IdentityDomainErrorCodes.ConversionDirectionDisabled);
-            }
-
-            if (!pointsToConvert.HasValue || pointsToConvert.Value <= 0)
-            {
-                throw new BusinessException(IdentityDomainErrorCodes.InvalidAmount);
-            }
-
-            if (pointsToConvert.Value > settings.MaxSinglePointOperation)
-            {
-                throw new BusinessException(IdentityDomainErrorCodes.AmountExceedsLimit);
-            }
-
-            appliedRate = settings.PointToCreditRate;
-            pointsDelta = pointsToConvert.Value;
-            creditDelta = pointsDelta * appliedRate;
+            throw new BusinessException(IdentityDomainErrorCodes.ConversionDirectionDisabled);
         }
+
+        if (!pointsToConvert.HasValue || pointsToConvert.Value <= 0)
+        {
+            throw new BusinessException(IdentityDomainErrorCodes.InvalidAmount);
+        }
+
+        if (pointsToConvert.Value > settings.MaxSinglePointOperation)
+        {
+            throw new BusinessException(IdentityDomainErrorCodes.AmountExceedsLimit);
+        }
+
+        var appliedRate = settings.PointToCreditRate;
+        var pointsDelta = pointsToConvert.Value;
+        var creditDelta = pointsDelta * appliedRate;
 
         var requestHash = RequestHashHelper.ComputeHash(
             $"CONVERT_{direction}",

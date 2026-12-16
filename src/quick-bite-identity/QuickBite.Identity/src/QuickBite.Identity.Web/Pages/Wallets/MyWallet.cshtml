@@ -9,7 +9,8 @@
     var wallet = Model.Wallet;
     var policy = wallet.ConversionPolicy;
     var isFrozen = wallet.Status == WalletStatus.Frozen;
-    var anyConversionEnabled = policy.EnableCreditToPoint || policy.EnablePointToCredit;
+    var canConvertPoints = policy.EnablePointToCredit && !isFrozen;
+    var hasPointsToConvert = wallet.PointBalance > 0;
 }
 
 <div class="container wallet-page">
@@ -70,9 +71,9 @@
                     <p class="wallet-kpi-value">@wallet.PointBalance.ToString("#,##0") <span class="fs-6 fw-normal text-muted">pts</span></p>
                 </div>
                 <p class="wallet-kpi-meta wallet-num">
-                    @if (policy.EnableCreditToPoint)
+                    @if (policy.EnablePointToCredit)
                     {
-                        <span>Rate: @policy.CreditToPointRate.ToString("#,##0.##") @wallet.Currency = 1 pt</span>
+                        <span>Rate: 1 pt = @policy.PointToCreditRate.ToString("#,##0.##") @wallet.Currency</span>
                     }
                     else
                     {
@@ -83,35 +84,22 @@
         </div>
     </div>
 
-    <!-- Asset Conversion Card -->
-    @if (anyConversionEnabled && !isFrozen)
+    <!-- Point-to-Credit Conversion Card -->
+    @if (canConvertPoints)
     {
         <div class="card mb-4">
-            <div class="card-header py-3">Convert balance</div>
+            <div class="card-header py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>Convert points to credit</span>
+                <span class="small text-muted wallet-num">1 pt = @policy.PointToCreditRate.ToString("#,##0.##") @wallet.Currency</span>
+            </div>
             <div class="card-body p-4">
                 <form method="post" asp-page-handler="Convert" id="myConvertForm" class="row g-3 align-items-end">
                     <input type="hidden" id="convertIdempotencyKey" name="ConvertIdempotencyKey" />
 
-                    <div class="col-md-4">
-                        <label for="convertDirection" class="form-label small">Conversion direction</label>
-                        <select id="convertDirection" name="ConvertDirection" class="form-select">
-                            @if (policy.EnableCreditToPoint)
-                            {
-                                <option value="@WalletConversionDirection.CreditToPoint" selected="@(Model.ConvertDirection == WalletConversionDirection.CreditToPoint)">
-                                    Credit (@wallet.Currency) to Points
-                                </option>
-                            }
-                            @if (policy.EnablePointToCredit)
-                            {
-                                <option value="@WalletConversionDirection.PointToCredit" selected="@(Model.ConvertDirection == WalletConversionDirection.PointToCredit)">
-                                    Points to Credit (@wallet.Currency)
-                                </option>
-                            }
-                        </select>
-                    </div>
-
-                    <div class="col-md-4">
-                        <label for="convertAmountInput" class="form-label small" id="convertAmountLabel">Amount</label>
+                    <div class="col-md-8">
+                        <label for="convertAmountInput" class="form-label small" id="convertAmountLabel">
+                            Points to convert (pts) — <span class="text-muted wallet-num">Available: @wallet.PointBalance.ToString("#,##0") pts</span>
+                        </label>
                         <input type="number"
                                id="convertAmountInput"
                                name="ConvertAmount"
@@ -119,29 +107,36 @@
                                required
                                min="1"
                                step="1"
-                               placeholder="Enter amount to convert" />
+                               max="@wallet.PointBalance"
+                               disabled="@(!hasPointsToConvert)"
+                               placeholder="Enter points to convert" />
                     </div>
 
                     <div class="col-md-4">
-                        <button type="submit" class="btn btn-primary w-100" id="btnSubmitConvert">
-                            <i class="fas fa-exchange-alt me-1" aria-hidden="true"></i>Convert now
+                        <button type="submit" class="btn btn-primary w-100" id="btnSubmitConvert" disabled="@(!hasPointsToConvert)">
+                            <i class="fas fa-exchange-alt me-1" aria-hidden="true"></i>Convert to credit
                         </button>
                     </div>
+
+                    @if (!hasPointsToConvert)
+                    {
+                        <div class="col-12">
+                            <p class="small text-muted mb-0">
+                                <i class="fas fa-info-circle me-1" aria-hidden="true"></i>You need at least 1 loyalty point to convert.
+                            </p>
+                        </div>
+                    }
 
                     <div class="col-12">
                         <div class="wallet-preview-box d-none" id="conversionPreviewBox" aria-live="polite">
                             <div class="row g-2 small">
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <span class="text-muted">Will deduct:</span>
                                     <strong class="ms-1 wallet-num text-white" id="previewDeduct">—</strong>
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <span class="text-muted">You receive:</span>
                                     <strong class="ms-1 wallet-num text-success" id="previewReceive">—</strong>
-                                </div>
-                                <div class="col-md-4">
-                                    <span class="text-muted">Untouched remainder:</span>
-                                    <strong class="ms-1 wallet-num text-white" id="previewRemainder">—</strong>
                                 </div>
                             </div>
                         </div>
@@ -388,12 +383,10 @@
             }
 
             var convertForm = document.getElementById('myConvertForm');
-            var directionEl = document.getElementById('convertDirection');
             var amountEl = document.getElementById('convertAmountInput');
             var previewBox = document.getElementById('conversionPreviewBox');
             var previewDeduct = document.getElementById('previewDeduct');
             var previewReceive = document.getElementById('previewReceive');
-            var previewRemainder = document.getElementById('previewRemainder');
             var submitBtn = document.getElementById('btnSubmitConvert');
             var idemInput = document.getElementById('convertIdempotencyKey');
             var debounceTimer = null;
@@ -406,15 +399,14 @@
             }
 
             function refreshPreview() {
-                if (!directionEl || !amountEl || !previewBox) return;
-                var val = parseFloat(amountEl.value);
-                if (!val || val <= 0) {
+                if (!amountEl || !previewBox) return;
+                var val = Number(amountEl.value);
+                if (!Number.isInteger(val) || val <= 0) {
                     previewBox.classList.add('d-none');
                     return;
                 }
 
-                var dir = directionEl.value;
-                fetch('/api/wallet/conversion-rate?direction=' + encodeURIComponent(dir) + '&amount=' + encodeURIComponent(val), {
+                fetch('/api/wallet/conversion-rate?direction=PointToCredit&amount=' + encodeURIComponent(val), {
                     credentials: 'same-origin'
                 })
                     .then(function (r) { return r.ok ? r.json() : null; })
@@ -424,15 +416,8 @@
                             return;
                         }
                         var p = data.preview;
-                        if (dir === 'CreditToPoint') {
-                            previewDeduct.textContent = (p.effectiveCreditDeducted ?? 0).toLocaleString() + ' @wallet.Currency';
-                            previewReceive.textContent = (p.resultingPoints ?? 0).toLocaleString() + ' pts';
-                            previewRemainder.textContent = (p.untouchedCreditRemainder ?? 0).toLocaleString() + ' @wallet.Currency';
-                        } else {
-                            previewDeduct.textContent = val.toLocaleString() + ' pts';
-                            previewReceive.textContent = (p.resultingCredit ?? 0).toLocaleString() + ' @wallet.Currency';
-                            previewRemainder.textContent = '0 pts';
-                        }
+                        previewDeduct.textContent = val.toLocaleString() + ' pts';
+                        previewReceive.textContent = (p.resultingCredit ?? 0).toLocaleString() + ' @wallet.Currency';
                         previewBox.classList.remove('d-none');
                     })
                     .catch(function () {
@@ -440,15 +425,7 @@
                     });
             }
 
-            if (directionEl && amountEl) {
-                var syncInputConstraints = function () {
-                    var isP2C = directionEl.value === 'PointToCredit';
-                    amountEl.step = isP2C ? '1' : '0.01';
-                    amountEl.min = '1';
-                    refreshPreview();
-                };
-
-                directionEl.addEventListener('change', syncInputConstraints);
+            if (amountEl) {
                 amountEl.addEventListener('input', function () {
                     clearTimeout(debounceTimer);
                     debounceTimer = setTimeout(refreshPreview, 220);

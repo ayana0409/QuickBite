@@ -273,15 +273,15 @@ public class UpdateWalletStatusInputDto : IValidatableObject
 
 public class UpdateConversionRateSettingsDto : IValidatableObject
 {
-    public bool EnableCreditToPoint { get; set; } = true;
+    public bool EnableCreditToPoint { get; set; } = false;
 
     [Range(1, double.MaxValue, ErrorMessage = "CreditToPointRate must be greater than zero.")]
     public decimal CreditToPointRate { get; set; } = 100000m;
 
-    public bool EnablePointToCredit { get; set; } = false;
+    public bool EnablePointToCredit { get; set; } = true;
 
     [Range(1, double.MaxValue, ErrorMessage = "PointToCreditRate must be greater than zero.")]
-    public decimal PointToCreditRate { get; set; } = 1000m;
+    public decimal PointToCreditRate { get; set; } = 100000m;
 
     [Range(1, double.MaxValue)]
     public decimal MaxSingleCreditTopUp { get; set; } = 50000000m;

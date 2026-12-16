@@ -32,7 +32,7 @@ public class SettingsModel : AbpPageModel
 
         Input = new UpdateConversionRateSettingsDto
         {
-            EnableCreditToPoint = policy.EnableCreditToPoint,
+            EnableCreditToPoint = false,
             CreditToPointRate = policy.CreditToPointRate,
             EnablePointToCredit = policy.EnablePointToCredit,
             PointToCreditRate = policy.PointToCreditRate,

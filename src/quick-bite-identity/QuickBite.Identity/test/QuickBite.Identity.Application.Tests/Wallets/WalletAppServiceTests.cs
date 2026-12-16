@@ -75,7 +75,7 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
     }
 
     [Fact]
-    public async Task TopUp_And_CreditToPoint_Conversion_Should_Preserve_Credit_Remainder()
+    public async Task CreditToPoint_Conversion_Should_Always_Be_Rejected_As_Disabled()
     {
         var user = await CreateActiveUserAsync("conv");
 
@@ -97,22 +97,21 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
 
         using (UseUserPrincipal(user))
         {
-            var conversion = await _walletAppService.ConvertMyWalletAsync(
-                new ConvertWalletAssetInputDto
-                {
-                    Direction = WalletConversionDirection.CreditToPoint,
-                    CreditAmount = 250_000m
-                },
-                $"idem-conv-{Guid.NewGuid():N}");
+            var ex = await Should.ThrowAsync<BusinessException>(() =>
+                _walletAppService.ConvertMyWalletAsync(
+                    new ConvertWalletAssetInputDto
+                    {
+                        Direction = WalletConversionDirection.CreditToPoint,
+                        CreditAmount = 250_000m
+                    },
+                    $"idem-conv-{Guid.NewGuid():N}"));
 
-            conversion.CreditDeducted.ShouldBe(200_000m);
-            conversion.PointsAdded.ShouldBe(2L);
-            conversion.CreditBalanceAfter.ShouldBe(50_000m);
-            conversion.PointBalanceAfter.ShouldBe(2L);
+            ex.Code.ShouldBe(IdentityDomainErrorCodes.ConversionDirectionDisabled);
 
             var wallet = await _walletAppService.GetMyWalletAsync();
-            wallet.CreditBalance.ShouldBe(50_000m);
-            wallet.PointBalance.ShouldBe(2L);
+            wallet.CreditBalance.ShouldBe(250_000m);
+            wallet.PointBalance.ShouldBe(0L);
+            wallet.ConversionPolicy.EnableCreditToPoint.ShouldBeFalse();
         }
     }
 
@@ -163,7 +162,7 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
     }
 
     [Fact]
-    public async Task PointToCredit_Should_Be_Rejected_When_Disabled_And_Succeed_After_Admin_Enables_It()
+    public async Task PointToCredit_Should_Use_Default_Rate_And_Respect_Admin_Toggle()
     {
         var user = await CreateActiveUserAsync("p2c");
 
@@ -181,6 +180,36 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
                 $"idem-p2c-rwd-{Guid.NewGuid():N}");
         }
 
+        // Enabled by default with 1 pt = 100,000 VND
+        using (UseUserPrincipal(user))
+        {
+            var defaultResult = await _walletAppService.ConvertMyWalletAsync(
+                new ConvertWalletAssetInputDto
+                {
+                    Direction = WalletConversionDirection.PointToCredit,
+                    PointsToConvert = 2
+                },
+                $"idem-p2c-def-{Guid.NewGuid():N}");
+
+            defaultResult.PointsDeducted.ShouldBe(2L);
+            defaultResult.CreditAdded.ShouldBe(200_000m);
+            defaultResult.PointBalanceAfter.ShouldBe(8L);
+            defaultResult.CreditBalanceAfter.ShouldBe(200_000m);
+        }
+
+        // Admin disables PointToCredit
+        await _walletAppService.UpdateConversionRateSettingsAsync(new UpdateConversionRateSettingsDto
+        {
+            EnableCreditToPoint = false,
+            CreditToPointRate = 100_000m,
+            EnablePointToCredit = false,
+            PointToCreditRate = 100_000m,
+            MaxSingleCreditTopUp = 50_000_000m,
+            MaxSingleCreditDeduct = 20_000_000m,
+            MaxSingleConversionCredit = 10_000_000m,
+            MaxSinglePointOperation = 100_000L
+        });
+
         using (UseUserPrincipal(user))
         {
             var disabledEx = await Should.ThrowAsync<BusinessException>(() =>
@@ -188,16 +217,17 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
                     new ConvertWalletAssetInputDto
                     {
                         Direction = WalletConversionDirection.PointToCredit,
-                        PointsToConvert = 5
+                        PointsToConvert = 3
                     },
                     $"idem-p2c-fail-{Guid.NewGuid():N}"));
 
             disabledEx.Code.ShouldBe(IdentityDomainErrorCodes.ConversionDirectionDisabled);
         }
 
+        // Admin re-enables PointToCredit with custom rate
         await _walletAppService.UpdateConversionRateSettingsAsync(new UpdateConversionRateSettingsDto
         {
-            EnableCreditToPoint = true,
+            EnableCreditToPoint = false,
             CreditToPointRate = 100_000m,
             EnablePointToCredit = true,
             PointToCreditRate = 1_000m,
@@ -219,8 +249,8 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
 
             result.PointsDeducted.ShouldBe(5L);
             result.CreditAdded.ShouldBe(5_000m);
-            result.PointBalanceAfter.ShouldBe(5L);
-            result.CreditBalanceAfter.ShouldBe(5_000m);
+            result.PointBalanceAfter.ShouldBe(3L);
+            result.CreditBalanceAfter.ShouldBe(205_000m);
         }
     }
 
@@ -488,8 +518,8 @@ public abstract class WalletAppServiceTests<TStartupModule> : IdentityApplicatio
                 _walletAppService.ConvertMyWalletAsync(
                     new ConvertWalletAssetInputDto
                     {
-                        Direction = WalletConversionDirection.CreditToPoint,
-                        CreditAmount = 100_000m
+                        Direction = WalletConversionDirection.PointToCredit,
+                        PointsToConvert = 1L
                     },
                     $"idem-frz-conv-{Guid.NewGuid():N}"));
             convertEx.Code.ShouldBe(IdentityDomainErrorCodes.WalletFrozen);

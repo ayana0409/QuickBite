@@ -159,21 +159,22 @@ public class WalletPages_Tests
     }
 
     [Fact]
-    public async Task Wallets_MyWalletModel_Should_Convert_CreditToPoint_With_Auto_IdempotencyKey()
+    public async Task Wallets_MyWalletModel_Should_Convert_PointToCredit_Only_With_Auto_IdempotencyKey()
     {
         var walletAppService = Substitute.For<IWalletAppService>();
         walletAppService.ConvertMyWalletAsync(Arg.Any<ConvertWalletAssetInputDto>(), Arg.Any<string>())
             .Returns(Task.FromResult(new WalletConversionResultDto
             {
-                Direction = WalletConversionDirection.CreditToPoint,
-                CreditDeducted = 100_000m,
-                PointsAdded = 1
+                Direction = WalletConversionDirection.PointToCredit,
+                PointsDeducted = 5L,
+                CreditAdded = 500_000m
             }));
 
+        // Even if client submits CreditToPoint, PageModel must enforce PointToCredit only.
         var model = new MyWalletModel(walletAppService)
         {
             ConvertDirection = WalletConversionDirection.CreditToPoint,
-            ConvertAmount = 100_000m,
+            ConvertAmount = 5m,
             LazyServiceProvider = CreateLazyServiceProvider()
         };
 
@@ -181,9 +182,20 @@ public class WalletPages_Tests
         result.ShouldBeOfType<RedirectToPageResult>();
         await walletAppService.Received(1).ConvertMyWalletAsync(
             Arg.Is<ConvertWalletAssetInputDto>(x =>
-                x.Direction == WalletConversionDirection.CreditToPoint &&
-                x.CreditAmount == 100_000m),
+                x.Direction == WalletConversionDirection.PointToCredit &&
+                x.PointsToConvert == 5L &&
+                x.CreditAmount == null),
             Arg.Is<string>(k => k.StartsWith("user-ui-", StringComparison.Ordinal)));
+
+        // Fractional point input must be rejected without calling service.
+        var invalidModel = new MyWalletModel(walletAppService)
+        {
+            ConvertAmount = 1.5m,
+            LazyServiceProvider = CreateLazyServiceProvider()
+        };
+
+        await invalidModel.OnPostConvertAsync();
+        await walletAppService.Received(1).ConvertMyWalletAsync(Arg.Any<ConvertWalletAssetInputDto>(), Arg.Any<string>());
     }
 
     [Fact]
@@ -194,10 +206,10 @@ public class WalletPages_Tests
         {
             ConversionPolicy = new ConversionPolicyDto
             {
-                EnableCreditToPoint = true,
+                EnableCreditToPoint = false,
                 CreditToPointRate = 100_000m,
-                EnablePointToCredit = false,
-                PointToCreditRate = 1_000m,
+                EnablePointToCredit = true,
+                PointToCreditRate = 100_000m,
                 MaxSingleCreditTopUp = 50_000_000m,
                 MaxSingleCreditDeduct = 20_000_000m,
                 MaxSingleConversionCredit = 10_000_000m,

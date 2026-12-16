@@ -7,10 +7,10 @@ public class IdentitySettingDefinitionProvider : SettingDefinitionProvider
     public override void Define(ISettingDefinitionContext context)
     {
         context.Add(
-            new SettingDefinition(IdentitySettings.EnableCreditToPoint, "true"),
+            new SettingDefinition(IdentitySettings.EnableCreditToPoint, "false"),
             new SettingDefinition(IdentitySettings.CreditToPointRate, "100000"),
-            new SettingDefinition(IdentitySettings.EnablePointToCredit, "false"),
-            new SettingDefinition(IdentitySettings.PointToCreditRate, "1000"),
+            new SettingDefinition(IdentitySettings.EnablePointToCredit, "true"),
+            new SettingDefinition(IdentitySettings.PointToCreditRate, "100000"),
             new SettingDefinition(IdentitySettings.MaxSingleCreditTopUp, "50000000"),
             new SettingDefinition(IdentitySettings.MaxSingleCreditDeduct, "20000000"),
             new SettingDefinition(IdentitySettings.MaxSingleConversionCredit, "10000000"),
