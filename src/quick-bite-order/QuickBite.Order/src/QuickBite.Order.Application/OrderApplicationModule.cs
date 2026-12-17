@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Order.Domain;
+using QuickBite.Order.Domain.Orders.Options;
 using QuickBite.Order.Handlers;
 using Volo.Abp.Authorization.Permissions;
 using Volo.Abp.EventBus.Distributed;
@@ -33,5 +34,8 @@ public class OrderApplicationModule : AbpModule
         {
             options.ValueProviders.Add<QuickBite.Order.Permissions.ClaimPermissionValueProvider>();
         });
+
+        var configuration = context.Services.GetConfiguration();
+        Configure<OrderBillingOptions>(configuration.GetSection("Billing"));
     }
 }

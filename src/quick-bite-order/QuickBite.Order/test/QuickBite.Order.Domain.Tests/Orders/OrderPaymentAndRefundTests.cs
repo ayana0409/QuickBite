@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using NSubstitute;
 using QuickBite.Order.Domain.Enums;
@@ -141,5 +142,94 @@ public class OrderPaymentAndRefundTests : OrderDomainTestBase<OrderDomainTestMod
         await orderRepository.Received(1).UpdateAsync(order, autoSave: true);
         await distributedEventBus.Received(1).PublishAsync(
             Arg.Is<OrderRefundedEto>(e => e.OrderId == order.Id && e.CorrelationId == order.CorrelationId));
+    }
+
+    [Fact]
+    public void UpdateStatus_To_Completed_Should_Set_CompletedAt()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Delivering, PaymentMethod.Wallet);
+        order.CompletedAt.ShouldBeNull();
+
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        order.UpdateStatus(OrderStatus.Completed);
+        var after = DateTime.UtcNow.AddSeconds(1);
+
+        order.Status.ShouldBe(OrderStatus.Completed);
+        order.CompletedAt.ShouldNotBeNull();
+        order.CompletedAt.Value.ShouldBeGreaterThanOrEqualTo(before);
+        order.CompletedAt.Value.ShouldBeLessThanOrEqualTo(after);
+    }
+
+    [Fact]
+    public void GetEffectiveCompletedAt_Should_Fallback_To_StatusHistory_When_CompletedAt_Is_Null()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Delivering, PaymentMethod.Wallet);
+        order.UpdateStatus(OrderStatus.Completed);
+        var recordedHistoryTime = DateTime.UtcNow.AddHours(-10);
+
+        // Simulate a legacy completed order where CompletedAt was not persisted
+        typeof(AggregateRoots).GetProperty(nameof(AggregateRoots.CompletedAt))!.SetValue(order, null);
+        var completedHistory = order.StatusHistories.Last(h => h.ToStatus == OrderStatus.Completed);
+        typeof(OrderStatusHistory).GetProperty(nameof(OrderStatusHistory.ChangedAt))!.SetValue(completedHistory, recordedHistoryTime);
+
+        order.GetEffectiveCompletedAt().ShouldBe(recordedHistoryTime);
+    }
+
+    [Fact]
+    public void RequestRefund_Within_24_Hours_Should_Succeed()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Completed, PaymentMethod.Wallet);
+        var completedAt = new DateTime(2026, 12, 16, 10, 0, 0, DateTimeKind.Utc);
+        typeof(AggregateRoots).GetProperty(nameof(AggregateRoots.CompletedAt))!.SetValue(order, completedAt);
+
+        var nowWithinWindow = completedAt.AddHours(23).AddMinutes(59);
+        order.CanRefund(nowWithinWindow, TimeSpan.FromHours(24)).ShouldBeTrue();
+
+        order.RequestRefund("Within 24h window", nowWithinWindow, TimeSpan.FromHours(24));
+        order.Status.ShouldBe(OrderStatus.Refunding);
+    }
+
+    [Fact]
+    public void RequestRefund_After_24_Hours_Should_Throw_RefundWindowExpired()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Completed, PaymentMethod.Wallet);
+        var completedAt = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+        typeof(AggregateRoots).GetProperty(nameof(AggregateRoots.CompletedAt))!.SetValue(order, completedAt);
+
+        var nowAfterWindow = completedAt.AddHours(24).AddSeconds(1);
+        order.CanRefund(nowAfterWindow, TimeSpan.FromHours(24)).ShouldBeFalse();
+
+        var ex = Should.Throw<BusinessException>(() =>
+            order.RequestRefund("Late refund request", nowAfterWindow, TimeSpan.FromHours(24)));
+        ex.Code.ShouldBe(OrderDomainErrorCodes.RefundWindowExpired);
+        order.Status.ShouldBe(OrderStatus.Completed);
+    }
+
+    [Fact]
+    public void CanIssueBill_Should_Be_False_Before_24_Hours_And_True_After_24_Hours()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Completed, PaymentMethod.Wallet);
+        var completedAt = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+        typeof(AggregateRoots).GetProperty(nameof(AggregateRoots.CompletedAt))!.SetValue(order, completedAt);
+
+        var refundWindow = TimeSpan.FromHours(24);
+        order.CanIssueBill(completedAt.AddHours(23), refundWindow).ShouldBeFalse();
+        order.CanIssueBill(completedAt.AddHours(24), refundWindow).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void CanDownloadBill_Should_Be_True_Within_2_Months_And_False_After_Expiry()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Completed, PaymentMethod.Wallet);
+        var issuedAt = new DateTime(2026, 12, 17, 8, 0, 0, DateTimeKind.Utc);
+        var expiresAt = issuedAt.AddMonths(2);
+
+        order.MarkBillIssued("11111111-2222-3333-4444-555555555555", "DOC-2026-ABCD1234", issuedAt, expiresAt);
+
+        order.QuickSignDocumentId.ShouldBe("11111111-2222-3333-4444-555555555555");
+        order.QuickSignDocumentCode.ShouldBe("DOC-2026-ABCD1234");
+        order.CanDownloadBill(issuedAt.AddMonths(1)).ShouldBeTrue();
+        order.CanDownloadBill(expiresAt).ShouldBeTrue();
+        order.CanDownloadBill(expiresAt.AddSeconds(1)).ShouldBeFalse();
     }
 }

@@ -17,6 +17,8 @@ using Volo.Abp.Domain.Repositories;
 using Volo.Abp.EventBus.Distributed;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+using QuickBite.Order.Domain.Orders.Options;
 
 using QuickBite.Order.Permissions;
 using OrderEntity = QuickBite.Order.Domain.Orders.AggregateRoots.Order;
@@ -31,17 +33,20 @@ public class OrderAppService :
     private readonly IOrderManager _orderManager;
     private readonly IRepository<FoodItem, Guid> _foodItemRepository;
     private readonly IDistributedEventBus _distributedEventBus;
+    private readonly OrderBillingOptions _billingOptions;
 
     public OrderAppService(
         IOrderRepository orderRepository,
         IOrderManager orderManager,
         IRepository<FoodItem, Guid> foodItemRepository,
-        IDistributedEventBus distributedEventBus)
+        IDistributedEventBus distributedEventBus,
+        IOptions<OrderBillingOptions>? billingOptions = null)
     {
         _orderRepository = orderRepository;
         _orderManager = orderManager;
         _foodItemRepository = foodItemRepository;
         _distributedEventBus = distributedEventBus;
+        _billingOptions = billingOptions?.Value ?? new OrderBillingOptions();
     }
 
     /// <summary>
@@ -177,6 +182,7 @@ public class OrderAppService :
 
         // Map the main order properties.
         var orderDto = ObjectMapper.Map<OrderEntity, OrderDto>(result.Order);
+        PopulateBillingState(orderDto, result.Order);
 
         // Populate and calculate final values for the DTO items.
         orderDto.Items = result.ItemsWithFood.Select(x =>
@@ -396,6 +402,7 @@ public class OrderAppService :
         foreach (var result in queryResult)
         {
             var orderDto = ObjectMapper.Map<OrderEntity, OrderDto>(result.Order);
+            PopulateBillingState(orderDto, result.Order);
 
             orderDto.Items = result.ItemsWithFood.Select(x =>
             {
@@ -470,6 +477,10 @@ public class OrderAppService :
 
         // 7. Map to DTOs
         var orderDtos = ObjectMapper.Map<List<OrderEntity>, List<OrderDto>>(orders);
+        for (int i = 0; i < orders.Count; i++)
+        {
+            PopulateBillingState(orderDtos[i], orders[i]);
+        }
 
         return new PagedResultDto<OrderDto>(totalCount, orderDtos);
     }
@@ -525,6 +536,10 @@ public class OrderAppService :
 
         // 7. Map to DTOs
         var orderDtos = ObjectMapper.Map<List<OrderEntity>, List<OrderDto>>(orders);
+        for (int i = 0; i < orders.Count; i++)
+        {
+            PopulateBillingState(orderDtos[i], orders[i]);
+        }
 
         return new PagedResultDto<OrderDto>(totalCount, orderDtos);
     }
@@ -665,9 +680,9 @@ public class OrderAppService :
 
         string reason = (input != null && !string.IsNullOrWhiteSpace(input.Reason))
             ? input.Reason
-            : "Hoàn tiền cho khách hàng";
+            : "Refund requested for customer";
 
-        order.RequestRefund(reason);
+        order.RequestRefund(reason, DateTime.UtcNow, _billingOptions.RefundWindow);
 
         var orderRefundRequestedEto = new OrderRefundRequestedEto
         {
@@ -1054,6 +1069,22 @@ public class OrderAppService :
             Revenue30Days = revenue30Days,
             OrderStatusBreakdown = orderStatusBreakdown,
         };
+    }
+
+    /// <summary>
+    /// Populates computed refund cutoff and electronic bill eligibility fields on the DTO.
+    /// </summary>
+    private void PopulateBillingState(OrderDto dto, OrderEntity order)
+    {
+        var utcNow = DateTime.UtcNow;
+        var refundWindow = _billingOptions.RefundWindow;
+
+        dto.CompletedAt = order.GetEffectiveCompletedAt();
+        dto.RefundDeadline = order.GetRefundDeadline(refundWindow);
+        dto.IsRefundable = order.CanRefund(utcNow, refundWindow);
+        dto.BillEligibleAt = order.GetBillEligibleAt(refundWindow);
+        dto.IsBillEligible = order.CanIssueBill(utcNow, refundWindow);
+        dto.IsBillDownloadable = order.CanDownloadBill(utcNow);
     }
 
     /// <summary>

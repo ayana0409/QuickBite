@@ -14,9 +14,19 @@ namespace QuickBite.Order.Mappers;
 public partial class OrderMapper : MapperBase<Domain.Orders.AggregateRoots.Order, OrderDto>
 {
     [MapProperty(nameof(Domain.Orders.AggregateRoots.Order.OrderItems), nameof(OrderDto.Items))]
+    [MapperIgnoreTarget(nameof(OrderDto.IsRefundable))]
+    [MapperIgnoreTarget(nameof(OrderDto.RefundDeadline))]
+    [MapperIgnoreTarget(nameof(OrderDto.IsBillEligible))]
+    [MapperIgnoreTarget(nameof(OrderDto.BillEligibleAt))]
+    [MapperIgnoreTarget(nameof(OrderDto.IsBillDownloadable))]
     public override partial OrderDto Map(Domain.Orders.AggregateRoots.Order source);
 
     [MapProperty(nameof(Domain.Orders.AggregateRoots.Order.OrderItems), nameof(OrderDto.Items))]
+    [MapperIgnoreTarget(nameof(OrderDto.IsRefundable))]
+    [MapperIgnoreTarget(nameof(OrderDto.RefundDeadline))]
+    [MapperIgnoreTarget(nameof(OrderDto.IsBillEligible))]
+    [MapperIgnoreTarget(nameof(OrderDto.BillEligibleAt))]
+    [MapperIgnoreTarget(nameof(OrderDto.IsBillDownloadable))]
     public override partial void Map(Domain.Orders.AggregateRoots.Order source, OrderDto destination);
 
     public OrderItemDto MapOrderItem(OrderItem source)

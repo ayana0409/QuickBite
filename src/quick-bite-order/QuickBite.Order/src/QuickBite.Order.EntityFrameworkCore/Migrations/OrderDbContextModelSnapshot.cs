@@ -74,6 +74,15 @@ namespace QuickBite.Order.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("BillDownloadExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("BillIssuedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -147,6 +156,14 @@ namespace QuickBite.Order.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)");
 
+                    b.Property<string>("QuickSignDocumentCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("QuickSignDocumentId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<string>("RefundFailureReason")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
@@ -170,6 +187,8 @@ namespace QuickBite.Order.Migrations
 
                     b.HasIndex("OrderCode")
                         .IsUnique();
+
+                    b.HasIndex("QuickSignDocumentCode");
 
                     b.HasIndex("RestaurantId");
 

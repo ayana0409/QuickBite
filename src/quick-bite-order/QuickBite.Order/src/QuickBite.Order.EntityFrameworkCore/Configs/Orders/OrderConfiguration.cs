@@ -42,6 +42,14 @@ public class OrderConfiguration :
         builder.Property(x => x.RefundFailureReason)
             .HasMaxLength(500);
 
+        builder.Property(x => x.QuickSignDocumentId)
+            .HasMaxLength(64);
+
+        builder.Property(x => x.QuickSignDocumentCode)
+            .HasMaxLength(64);
+
+        builder.HasIndex(x => x.QuickSignDocumentCode);
+
         builder.HasIndex(x => x.CustomerId);
 
         builder.HasIndex(x => x.RestaurantId);
