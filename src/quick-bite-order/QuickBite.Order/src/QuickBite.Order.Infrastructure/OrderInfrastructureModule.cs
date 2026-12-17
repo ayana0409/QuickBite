@@ -4,7 +4,9 @@ using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Order.Domain;
+using QuickBite.Order.Domain.Orders.Billing;
 using QuickBite.Order.Infrastructure.BackgroundWorkers;
+using QuickBite.Order.Infrastructure.Billing;
 using QuickBite.Order.Infrastructure.MassTransit.Consumers;
 using QuickBite.Order.Infrastructure.MassTransit.StateMachine;
 using QuickBite.Order.Domain.Shared.Event;
@@ -26,6 +28,32 @@ public class OrderInfrastructureModule : AbpModule
 
         context.Services.Configure<RefundReconciliationOptions>(
             configuration.GetSection(RefundReconciliationOptions.SectionName));
+
+        context.Services.Configure<QuickSignOptions>(
+            configuration.GetSection(QuickSignOptions.SectionName));
+
+        context.Services.AddTransient<IOrderBillPdfGenerator, QuestPdfOrderBillGenerator>();
+
+        context.Services.AddHttpClient<IQuickSignClient, QuickSignHttpClient>((sp, client) =>
+        {
+            var quickSignSection = configuration.GetSection(QuickSignOptions.SectionName);
+            var baseUrl = quickSignSection[nameof(QuickSignOptions.BaseUrl)] ?? "http://localhost:5001";
+            if (!baseUrl.EndsWith('/'))
+            {
+                baseUrl += "/";
+            }
+
+            client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+
+            if (int.TryParse(quickSignSection[nameof(QuickSignOptions.TimeoutSeconds)], out var timeoutSeconds) && timeoutSeconds > 0)
+            {
+                client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+            }
+            else
+            {
+                client.Timeout = TimeSpan.FromSeconds(30);
+            }
+        });
 
         context.Services.AddMassTransit(x =>
         {

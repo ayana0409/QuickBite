@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\QuickBite.Order.Domain\QuickBite.Order.Domain.csproj" />
+    <ProjectReference Include="..\..\src\QuickBite.Order.Infrastructure\QuickBite.Order.Infrastructure.csproj" />
     <ProjectReference Include="..\QuickBite.Order.TestBase\QuickBite.Order.TestBase.csproj" />
   </ItemGroup>
 
