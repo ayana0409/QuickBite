@@ -33,7 +33,7 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
 
         var createdAtVn = FormatVietnamTime(order.CreationTime == default ? DateTime.UtcNow : order.CreationTime);
         var completedAt = order.GetEffectiveCompletedAt();
-        var completedAtVn = completedAt.HasValue ? FormatVietnamTime(completedAt.Value) : "N/A";
+        var completedAtVn = completedAt.HasValue ? FormatVietnamTime(completedAt.Value) : "—";
         var orderCode = string.IsNullOrWhiteSpace(order.OrderCode)
             ? order.Id.ToString("N")[..8].ToUpperInvariant()
             : order.OrderCode;
@@ -56,14 +56,13 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
                         row.RelativeItem().Column(brand =>
                         {
                             brand.Item().Text("QUICKBITE").FontSize(20).Bold().FontColor(Colors.Orange.Darken2);
-                            brand.Item().Text("Food Delivery & Digital Receipt Platform").FontSize(9).FontColor(Colors.Grey.Darken1);
+                            brand.Item().Text("Nền tảng đặt món & giao hàng").FontSize(9).FontColor(Colors.Grey.Darken1);
                         });
 
                         row.ConstantItem(220).AlignRight().Column(meta =>
                         {
-                            meta.Item().AlignRight().Text("ELECTRONIC RECEIPT").FontSize(14).Bold().FontColor(Colors.Grey.Darken4);
-                            meta.Item().AlignRight().Text("HÓA ĐƠN ĐIỆN TỬ").FontSize(10).SemiBold().FontColor(Colors.Grey.Darken2);
-                            meta.Item().AlignRight().Text($"Order Code: {orderCode}").FontSize(10).Bold();
+                            meta.Item().AlignRight().Text("HÓA ĐƠN ĐIỆN TỬ").FontSize(14).Bold().FontColor(Colors.Grey.Darken4);
+                            meta.Item().AlignRight().Text($"Mã đơn hàng: {orderCode}").FontSize(10).Bold();
                         });
                     });
 
@@ -80,10 +79,10 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
                         row.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Column(left =>
                         {
                             left.Spacing(3);
-                            left.Item().Text("CUSTOMER & DELIVERY / KHÁCH HÀNG").FontSize(9).Bold().FontColor(Colors.Grey.Darken2);
-                            left.Item().Text($"Receiver: {order.DeliveryAddress.FullName}");
-                            left.Item().Text($"Phone: {order.DeliveryAddress.PhoneNumber}");
-                            left.Item().Text($"Address: {FormatAddress(order)}");
+                            left.Item().Text("THÔNG TIN KHÁCH HÀNG").FontSize(9).Bold().FontColor(Colors.Grey.Darken2);
+                            left.Item().Text($"Người nhận: {order.DeliveryAddress.FullName}");
+                            left.Item().Text($"Số điện thoại: {order.DeliveryAddress.PhoneNumber}");
+                            left.Item().Text($"Địa chỉ: {FormatAddress(order)}");
                         });
 
                         row.ConstantItem(12);
@@ -91,11 +90,11 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
                         row.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Column(right =>
                         {
                             right.Spacing(3);
-                            right.Item().Text("PAYMENT & TIMELINE / THANH TOÁN").FontSize(9).Bold().FontColor(Colors.Grey.Darken2);
-                            right.Item().Text($"Created (UTC+7): {createdAtVn}");
-                            right.Item().Text($"Completed (UTC+7): {completedAtVn}");
-                            right.Item().Text($"Payment Method: {order.PaymentMethod.ToCode()}");
-                            right.Item().Text($"Transaction ID: {(string.IsNullOrWhiteSpace(order.PaymentTransactionId) ? "N/A" : order.PaymentTransactionId)}");
+                            right.Item().Text("THÔNG TIN THANH TOÁN").FontSize(9).Bold().FontColor(Colors.Grey.Darken2);
+                            right.Item().Text($"Thời gian đặt: {createdAtVn}");
+                            right.Item().Text($"Hoàn thành lúc: {completedAtVn}");
+                            right.Item().Text($"Phương thức: {FormatPaymentMethod(order.PaymentMethod)}");
+                            right.Item().Text($"Mã giao dịch: {(string.IsNullOrWhiteSpace(order.PaymentTransactionId) ? "—" : order.PaymentTransactionId)}");
                         });
                     });
 
@@ -113,11 +112,11 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
 
                         table.Header(header =>
                         {
-                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("#").Bold();
-                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("Item / Món ăn").Bold();
-                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).AlignRight().Text("Qty").Bold();
-                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).AlignRight().Text("Unit Price").Bold();
-                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).AlignRight().Text("Amount").Bold();
+                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("STT").Bold();
+                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("Món ăn").Bold();
+                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).AlignRight().Text("SL").Bold();
+                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).AlignRight().Text("Đơn giá").Bold();
+                            header.Cell().Background(Colors.Grey.Lighten3).Padding(6).AlignRight().Text("Thành tiền").Bold();
                         });
 
                         for (int i = 0; i < items.Count; i++)
@@ -141,40 +140,36 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
                         }
                     });
 
-                    // Total Section
-                    content.Item().AlignRight().Width(260).BorderTop(1.5f).BorderColor(Colors.Grey.Darken2).PaddingTop(8).Row(totalRow =>
+                    // Total Section (single-line label and amount)
+                    content.Item().AlignRight().Width(280).BorderTop(1.5f).BorderColor(Colors.Grey.Darken2).PaddingTop(8).Row(totalRow =>
                     {
-                        totalRow.RelativeItem().Text("TOTAL AMOUNT / TỔNG CỘNG:").Bold().FontSize(11);
-                        totalRow.ConstantItem(110).AlignRight().Text(FormatCurrency(order.TotalAmount, order.Currency)).Bold().FontSize(12).FontColor(Colors.Orange.Darken2);
+                        totalRow.RelativeItem().Text("Tổng cộng:").Bold().FontSize(11);
+                        totalRow.ConstantItem(130).AlignRight().Text(FormatCurrency(order.TotalAmount, order.Currency)).Bold().FontSize(12).FontColor(Colors.Orange.Darken2);
                     });
 
                     content.Item().PaddingTop(6).Text(
-                        "This electronic receipt is issued after the order completion and refund cutoff window. " +
-                        "Authenticity is protected by a QuickSign PAdES-BES digital signature.")
-                        .FontSize(8.5f)
+                        "Cảm ơn quý khách đã đặt món tại QuickBite. Chúc quý khách ngon miệng!")
+                        .FontSize(9)
                         .Italic()
                         .FontColor(Colors.Grey.Darken1);
                 });
 
-                // Reserve bottom-right space (~200x60 pt) on the last page for QuickSign signature stamp & QR code
+                // Reserve clean bottom-right space (~200x60 pt) on the last page for signature & QR stamp
                 page.Footer().Height(78).Row(footer =>
                 {
                     footer.RelativeItem().AlignBottom().Column(note =>
                     {
-                        note.Item().Text("QuickBite Platform — Automated Billing").FontSize(8).FontColor(Colors.Grey.Medium);
+                        note.Item().Text("QuickBite").FontSize(8).FontColor(Colors.Grey.Medium);
                         note.Item().Text(t =>
                         {
-                            t.Span("Page ").FontSize(8).FontColor(Colors.Grey.Medium);
+                            t.Span("Trang ").FontSize(8).FontColor(Colors.Grey.Medium);
                             t.CurrentPageNumber().FontSize(8).FontColor(Colors.Grey.Medium);
                             t.Span(" / ").FontSize(8).FontColor(Colors.Grey.Medium);
                             t.TotalPages().FontSize(8).FontColor(Colors.Grey.Medium);
                         });
                     });
 
-                    footer.ConstantItem(220).AlignBottom().AlignRight()
-                        .Text("Digital Signature & QR Zone (QuickSign)")
-                        .FontSize(7.5f)
-                        .FontColor(Colors.Grey.Lighten1);
+                    footer.ConstantItem(220);
                 });
             });
         }).GeneratePdf();
@@ -201,7 +196,7 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(item.SelectedVariantName))
         {
-            parts.Add($"Variant: {item.SelectedVariantName}");
+            parts.Add($"Phân loại: {item.SelectedVariantName}");
         }
 
         if (!string.IsNullOrWhiteSpace(item.SelectedToppings))
@@ -211,7 +206,7 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
                 var toppings = JsonSerializer.Deserialize<List<string>>(item.SelectedToppings);
                 if (toppings is { Count: > 0 })
                 {
-                    parts.Add($"Toppings: {string.Join(", ", toppings)}");
+                    parts.Add($"Thêm: {string.Join(", ", toppings)}");
                 }
             }
             catch
@@ -223,9 +218,23 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
         return string.Join(" | ", parts);
     }
 
+    private static string FormatPaymentMethod(PaymentMethod method)
+    {
+        return method switch
+        {
+            PaymentMethod.Wallet => "Ví QuickBite",
+            PaymentMethod.MockPayment => "Thanh toán trực tuyến",
+            _ => method.ToCode()
+        };
+    }
+
     private static string FormatCurrency(decimal amount, string currency)
     {
         var unit = string.IsNullOrWhiteSpace(currency) ? "VND" : currency.Trim().ToUpperInvariant();
+        if (unit == "VND")
+        {
+            return $"{amount.ToString("N0", ViCulture)} đ";
+        }
         return $"{amount.ToString("N0", ViCulture)} {unit}";
     }
 }
