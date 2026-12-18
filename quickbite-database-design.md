@@ -106,6 +106,12 @@ Lõi nghiệp vụ đặt hàng và điều phối Saga. Sử dụng **MySQL** t
 | `PaymentTransactionId` | `VARCHAR(128)` | NULL | Mã giao dịch từ Payment Service / Provider |
 | `PaymentRefundStatus` | `VARCHAR(32)` | NOT NULL, DEFAULT 'NONE' | Trạng thái hoàn tiền: `NONE`, `PENDING`, `REFUNDED`, `FAILED` |
 | `RefundFailureReason` | `VARCHAR(500)` | NULL | Lý do hoàn tiền thất bại (nếu có) |
+| `CompletedAt` | `DATETIME(6)` | NULL | Thời điểm đơn hàng chuyển sang trạng thái `Completed` (UTC) |
+| `CustomerConfirmedAt` | `DATETIME(6)` | NULL | Thời điểm khách hàng xác nhận đã nhận hàng (UTC); khóa hoàn tiền & mở khóa xuất hóa đơn sớm |
+| `QuickSignDocumentId` | `VARCHAR(64)` | NULL | UUID tài liệu hóa đơn điện tử (tùy chọn) |
+| `QuickSignDocumentCode` | `VARCHAR(64)` | NULL, INDEX | Mã tra cứu tài liệu hóa đơn điện tử |
+| `BillIssuedAt` | `DATETIME(6)` | NULL | Thời điểm phát hành hóa đơn điện tử (UTC) |
+| `BillDownloadExpiresAt` | `DATETIME(6)` | NULL | Hạn cuối cho phép tải lại file PDF hóa đơn (UTC, mặc định +2 tháng) |
 | `Version` | `INT` | NOT NULL, DEFAULT 0 | Phiên bản concurrency |
 | `TotalAmount` | `DECIMAL(18,2)`| NOT NULL | Tổng tiền đơn hàng |
 | `Currency` | `VARCHAR(8)` | NOT NULL, DEFAULT 'VND' | Đơn vị tiền tệ |
