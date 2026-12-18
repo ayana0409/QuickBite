@@ -1,8 +1,8 @@
-# 📘 Hướng dẫn Triển khai Catalog Service & API Gateway BFF (NestJS 11)
+# 📘 Hướng dẫn Triển khai Catalog Service & API Gateway BFF (NestJS)
 
 > Tài liệu kỹ thuật chuẩn xác **100% theo mã nguồn thực tế** của hệ thống QuickBite:
-> - **Catalog Service:** `NestJS 11`, `TypeORM 1.1`, `PostgreSQL (JSONB/Array)`, `KafkaJS 2.2`, `JWKS Auth` (Port 3000)
-> - **API Gateway (BFF):** `NestJS 11`, `Redis 6 Cache`, `MongoDB Dynamic Config`, `@nestjs/throttler 6.5`, `JWKS Edge Guard` (Port 3001)
+> - **Catalog Service:** `NestJS`, `TypeORM`, `PostgreSQL (JSONB/Array)`, `KafkaJS`, `JWKS Auth` (Port 3000)
+> - **API Gateway (BFF):** `NestJS`, `Redis Cache`, `MongoDB Dynamic Config`, `@nestjs/throttler`, `JWKS Edge Guard` (Port 3001)
 > - **Notification Service:** *Trạng thái quy hoạch* — Đã dành riêng Kafka Topic `notification-events`, chưa triển khai service riêng trong source code hiện tại.
 
 ---
@@ -10,8 +10,8 @@
 ## 📑 Mục lục
 
 1. [Cấu trúc Thư mục & Modules](#1-cấu-trúc-thư-mục--modules)
-2. [Catalog Service (NestJS 11 / PostgreSQL / TypeORM)](#2-catalog-service-nestjs-11--postgresql--typeorm)
-3. [API Gateway / BFF (NestJS 11 / Dynamic Config / Redis / Mongo)](#3-api-gateway--bff-nestjs-11--dynamic-config--redis--mongo)
+2. [Catalog Service (NestJS / PostgreSQL / TypeORM)](#2-catalog-service-nestjs--postgresql--typeorm)
+3. [API Gateway / BFF (NestJS / Dynamic Config / Redis / Mongo)](#3-api-gateway--bff-nestjs--dynamic-config--redis--mongo)
 4. [Tích hợp Kafka & Event Streaming](#4-tích-hợp-kafka--event-streaming)
 5. [Cơ chế Xác thực Tập trung với JWKS](#5-cơ-chế-xác-thực-tập-trung-với-jwks)
 6. [Quy hoạch Notification Service (Future Roadmap)](#6-quy-hoạch-notification-service-future-roadmap)
@@ -48,7 +48,7 @@ src/
 
 ---
 
-## 2. Catalog Service (NestJS 11 / PostgreSQL / TypeORM)
+## 2. Catalog Service (NestJS / PostgreSQL / TypeORM)
 
 ### 2.1. Trách nhiệm chính
 * Quản lý thông tin nhà hàng (`Restaurant`), phân loại danh mục (`Category`), và thực đơn món ăn (`FoodItem`).
@@ -60,11 +60,11 @@ src/
 ### 2.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |
 | :--- | :--- |
-| **Framework** | NestJS 11.0.1 (`@nestjs/core`, `@nestjs/common`) |
-| **Database** | **PostgreSQL** (`pg 8.22.0`) |
-| **ORM** | TypeORM 1.1.0 (`@nestjs/typeorm`) |
-| **Authentication** | Passport JWT + `jwks-rsa 4.1.0` (Verify qua Identity Service JWKS) |
-| **Event Bus** | KafkaJS 2.2.4 (`kafkajs`) |
+| **Framework** | NestJS (`@nestjs/core`, `@nestjs/common`) |
+| **Database** | **PostgreSQL** (`pg`) |
+| **ORM** | TypeORM (`@nestjs/typeorm`) |
+| **Authentication** | Passport JWT + `jwks-rsa` (Verify qua Identity Service JWKS) |
+| **Event Bus** | KafkaJS (`kafkajs`) |
 | **Documentation** | Swagger OpenAPI 11 (`@nestjs/swagger`) |
 
 ### 2.3. Entities & Cấu trúc Database thực tế
@@ -145,7 +145,7 @@ export class FoodItem {
 
 ---
 
-## 3. API Gateway / BFF (NestJS 11 / Dynamic Config / Redis / Mongo)
+## 3. API Gateway / BFF (NestJS / Dynamic Config / Redis / Mongo)
 
 ### 3.1. Trách nhiệm chính
 * **Single Entry-Point**: Cổng truy cập duy nhất cho tất cả Client (`Customer Web` và `Admin Portal`).
@@ -156,17 +156,18 @@ export class FoodItem {
 * **3-tier Dynamic Config**: Động hóa các biến cấu hình hệ thống (URL service, rate limit, cache TTL) theo chuỗi ưu tiên: **Redis Cache ➔ MongoDB Config Collection ➔ .env Local Fallback**.
 * **BFF Aggregation Controllers**: Gom dữ liệu từ nhiều microservice thành response thống kê tối ưu cho Admin Dashboard, Báo cáo Chuyên sâu (`admin.service.ts`) và Merchant POS (`merchant.service.ts`).
 * **Health Fan-out Wake-up (`GET /api/system/health/wake-up`)**: Kích hoạt song song pings đến toàn bộ microservices (.NET, Spring Boot, NestJS) để warm up server khi triển khai trên cloud scale-to-zero.
+* **Binary PDF Proxy & Extended Timeout (`ProxyController`)**: Chuyển sang `responseType: 'arraybuffer'` cho `/bill/download` để giữ nguyên byte chữ ký số PDF, nâng timeout lên `60000ms` và tắt retry (`maxAttempts = 1`) cho `/bill`, đồng thời expose các header `Content-Disposition`, `X-Document-Code`, `X-Document-Id`.
 
 ### 3.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |
 | :--- | :--- |
-| **Framework** | NestJS 11.0.1 (`@nestjs/core`, `@nestjs/platform-express`) |
-| **Proxy Client** | `@nestjs/axios` (Axios 1.19.0) |
-| **Rate Limiter** | `@nestjs/throttler 6.5.0` (Config TTL: 60s, Limit: 100 reqs) |
-| **Distributed Cache**| `ioredis 6.0.0` (Redis Cache Client) |
-| **Dynamic Config DB**| `mongoose 9.9.1` (MongoDB Dynamic Config Storage) |
-| **Concurrency Stream**| RxJS 7.8.2 (`shareReplay` for In-flight Request Coalescing) |
-| **Token Verification**| `jwks-rsa 4.1.0` + `passport-jwt 4.0.1` |
+| **Framework** | NestJS (`@nestjs/core`, `@nestjs/platform-express`) |
+| **Proxy Client** | `@nestjs/axios` (Axios) |
+| **Rate Limiter** | `@nestjs/throttler` (Config TTL: 60s, Limit: 100 reqs) |
+| **Distributed Cache**| `ioredis` (Redis Cache Client) |
+| **Dynamic Config DB**| `mongoose` (MongoDB Dynamic Config Storage) |
+| **Concurrency Stream**| RxJS (`shareReplay` for In-flight Request Coalescing) |
+| **Token Verification**| `jwks-rsa` + `passport-jwt` |
 
 ### 3.3. Đường ống 2 Tầng Caching & Request Coalescing (2-Layer Pipeline)
 
@@ -307,18 +308,18 @@ passport.use(
 ```json
 {
   "dependencies": {
-    "@nestjs/common": "^11.0.1",
-    "@nestjs/core": "^11.0.1",
-    "@nestjs/jwt": "^11.0.2",
-    "@nestjs/passport": "^11.0.5",
-    "@nestjs/swagger": "^11.4.6",
-    "@nestjs/typeorm": "^11.0.3",
-    "class-validator": "^0.15.1",
-    "jwks-rsa": "^4.1.0",
-    "kafkajs": "^2.2.4",
-    "passport-jwt": "^4.0.1",
-    "pg": "^8.22.0",
-    "typeorm": "^1.1.0"
+    "@nestjs/common": "latest",
+    "@nestjs/core": "latest",
+    "@nestjs/jwt": "latest",
+    "@nestjs/passport": "latest",
+    "@nestjs/swagger": "latest",
+    "@nestjs/typeorm": "latest",
+    "class-validator": "latest",
+    "jwks-rsa": "latest",
+    "kafkajs": "latest",
+    "passport-jwt": "latest",
+    "pg": "latest",
+    "typeorm": "latest"
   }
 }
 ```
@@ -327,16 +328,16 @@ passport.use(
 ```json
 {
   "dependencies": {
-    "@nestjs/axios": "^4.0.1",
-    "@nestjs/common": "^11.0.1",
-    "@nestjs/core": "^11.0.1",
-    "@nestjs/mongoose": "^11.0.4",
-    "@nestjs/throttler": "^6.5.0",
-    "axios": "^1.19.0",
-    "ioredis": "^6.0.0",
-    "jwks-rsa": "^4.1.0",
-    "mongoose": "^9.9.1",
-    "passport-jwt": "^4.0.1"
+    "@nestjs/axios": "latest",
+    "@nestjs/common": "latest",
+    "@nestjs/core": "latest",
+    "@nestjs/mongoose": "latest",
+    "@nestjs/throttler": "latest",
+    "axios": "latest",
+    "ioredis": "latest",
+    "jwks-rsa": "latest",
+    "mongoose": "latest",
+    "passport-jwt": "latest"
   }
 }
 ```

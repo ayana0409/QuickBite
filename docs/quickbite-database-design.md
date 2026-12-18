@@ -33,7 +33,7 @@
 
 ## 2. Identity Service Database (PostgreSQL)
 
-Quản lý định danh tập trung, xác thực OAuth2 / OpenID Connect với **OpenIddict 7.2** và phân quyền RBAC đa cấp độ.
+Quản lý định danh tập trung, xác thực OAuth2 / OpenID Connect với **OpenIddict** và phân quyền RBAC đa cấp độ.
 
 ```
                     ┌─────────────────────────┐
@@ -95,6 +95,8 @@ Lõi nghiệp vụ đặt hàng và điều phối Saga. Sử dụng **MySQL** t
 ```
 
 ### 3.1. Bảng `AppOrders` (Aggregate Root)
+> *Lưu ý: Tên bảng vật lý trong MySQL theo cấu hình EF Core (`OrderConfiguration.cs`) là `Orders`.*
+
 | Cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `Id` | `CHAR(36)` | PK | Định danh duy nhất của đơn hàng (UUID) |

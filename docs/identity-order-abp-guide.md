@@ -1,16 +1,16 @@
-# 📘 Hướng dẫn Triển khai Identity Service & Order Service (.NET 10 / ABP Framework 10)
+# 📘 Hướng dẫn Triển khai Identity Service & Order Service (.NET / ABP Framework)
 
 > Tài liệu chuẩn kỹ thuật phản ánh **100% mã nguồn thực tế** của hai service lõi trong hệ thống QuickBite:
-> - **Identity Service:** `.NET 10`, `ABP Framework 10.0.0`, `OpenIddict 7.2.0`, `PostgreSQL`
-> - **Order Service:** `.NET 10`, `ABP Framework 10.0.0`, `MassTransit 8.3.6 (Kafka Saga)`, `MySQL`
+> - **Identity Service:** `.NET`, `ABP Framework`, `OpenIddict`, `PostgreSQL`
+> - **Order Service:** `.NET`, `ABP Framework`, `MassTransit (Kafka Saga)`, `MySQL`
 
 ---
 
 ## 📑 Mục lục
 
 1. [Cấu trúc Solution & Projects](#1-cấu-trúc-solution--projects)
-2. [Identity Service (.NET 10 / ABP / PostgreSQL)](#2-identity-service-net-10--abp--postgresql)
-3. [Order Service (.NET 10 / ABP / MySQL / MassTransit)](#3-order-service-net-10--abp--mysql--masstransit)
+2. [Identity Service (.NET / ABP / PostgreSQL)](#2-identity-service-net-10--abp--postgresql)
+3. [Order Service (.NET / ABP / MySQL / MassTransit)](#3-order-service-net-10--abp--mysql--masstransit)
 4. [Quy trình Saga Orchestration & State Machine](#4-quy-trình-saga-orchestration--state-machine)
 5. [Độ tin cậy dữ liệu: Outbox & Inbox Pattern](#5-độ-tin-cậy-dữ-liệu-outbox--inbox-pattern)
 6. [Cấu hình Kafka Topics & Event Contracts](#6-cấu-hình-kafka-topics--event-contracts)
@@ -52,20 +52,20 @@ src/
 
 ---
 
-## 2. Identity Service (.NET 10 / ABP / PostgreSQL)
+## 2. Identity Service (.NET / ABP / PostgreSQL)
 
 ### 2.1. Trách nhiệm chính
 * Quản lý tài khoản (Users), phân vai trò (Roles) và ma trận quyền hạn chi tiết (RBAC).
-* **IAM & OAuth2/OIDC Server**: Phát hành Access Token (RS256 JWT) và Refresh Token qua OpenIddict 7.2.
+* **IAM & OAuth2/OIDC Server**: Phát hành Access Token (RS256 JWT) và Refresh Token qua OpenIddict.
 * Cung cấp endpoint công khai JWKS (`/.well-known/jwks.json`) để API Gateway xác thực chữ ký token tại Edge.
 * Hỗ trợ đăng nhập Google OAuth và đăng ký đa vai trò (Customer, Merchant, Admin).
 
 ### 2.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |
 | :--- | :--- |
-| **Framework** | .NET 10 & ABP Framework 10.0.0 |
+| **Framework** | .NET & ABP Framework |
 | **Database** | **PostgreSQL** (`Volo.Abp.EntityFrameworkCore.PostgreSql`) |
-| **Auth Protocol** | **OpenIddict 7.2.0** (OAuth2 / OIDC Server, RS256 Signing) |
+| **Auth Protocol** | **OpenIddict** (OAuth2 / OIDC Server, RS256 Signing) |
 | **Third-Party Auth** | `Microsoft.AspNetCore.Authentication.Google` |
 | **Cache & Tokens** | Redis (`StackExchange.Redis`) |
 | **Logging** | Serilog Async Sinks |
@@ -96,13 +96,16 @@ src/
 
 ---
 
-## 3. Order Service (.NET 10 / ABP / MySQL / MassTransit)
+## 3. Order Service (.NET / ABP / MySQL / MassTransit)
 
 ### 3.1. Trách nhiệm chính
 * Quản lý toàn bộ vòng đời đơn hàng: Tạo đơn (`Draft`/`Pending`), theo dõi tiến độ, hủy đơn.
 * Đóng vai trò **Saga Orchestrator State Machine** điều phối luồng giao dịch phân tán qua Kafka.
 * Duy trì bản sao cục bộ (`FoodItem` Replica) từ Catalog Service để tính toán giá kèm Toppings/Variants tức thì.
 * Đảm bảo an toàn giao dịch với **Transactional Outbox** và **Idempotent Inbox**.
+* **Hóa đơn điện tử & Chính sách hoàn tiền**:
+  * Khóa hoàn tiền tuyệt đối sau `24` giờ kể từ lúc đơn `Completed` (hoặc ngay khi khách hàng xác nhận **"Đã nhận hàng"**).
+  * Sinh hóa đơn PDF thuần tiếng Việt bằng `QuestPDF` (font `Lato`) và ký số PAdES qua `QuickSignHttpClient` (`X-API-Key`), lưu metadata (`QuickSignDocumentId`, `QuickSignDocumentCode`, `BillIssuedAt`, `BillDownloadExpiresAt`) và hỗ trợ tải lại trong 2 tháng mà không lưu file nhị phân trên QuickBite.
 * **Xác thực & Phân quyền (`OrderHttpApiHostModule` & `ClaimPermissionValueProvider`)**:
   * **JWT Verification**: Bật kiểm tra chặt chữ ký **RS256 qua JWKS** (`AuthServer:Authority`), `ValidateLifetime = true`, `ValidIssuers`, và kiểm tra `client_id` / `azp` thuộc `AuthServer:AllowedClientIds` (`QuickBite_Portal`, `quickbite_web`, `quickbite_swagger`) trong `OnTokenValidated`.
   * **Permission Evaluation**: Phân quyền thuần theo `permissions` (không đặc cách `Admin` role), hỗ trợ cả inline `permissions` claim lẫn fallback gọi `GET {IdentityUrl}/api/auth/my-permissions?group=Order` khi `perm_overage == true`, kèm cache cục bộ `IMemoryCache` (`order:perms:{sub}:{pver}`, TTL 5 phút). Bắt buộc cấu hình cứng `Identity:Url` / `AuthServer:Authority` / `IDENTITY_URL` (không fallback theo claim `iss` trong JWT).
@@ -110,18 +113,20 @@ src/
 ### 3.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |
 | :--- | :--- |
-| **Framework** | .NET 10 & ABP Framework 10.0.0 |
-| **Database** | **MySQL** (`Volo.Abp.EntityFrameworkCore.MySQL 10.0.0`) |
-| **Saga Engine** | **MassTransit 8.3.6** (`MassTransit.Kafka`, `MassTransit.EntityFrameworkCore`) |
-| **Message Broker** | Apache Kafka (Confluent.Kafka 2.11.1, `Volo.Abp.EventBus.Kafka`) |
+| **Framework** | .NET & ABP Framework |
+| **Database** | **MySQL** (`Volo.Abp.EntityFrameworkCore.MySQL`) |
+| **Saga Engine** | **MassTransit** (`MassTransit.Kafka`, `MassTransit.EntityFrameworkCore`) |
+| **Message Broker** | Apache Kafka (Confluent.Kafka, `Volo.Abp.EventBus.Kafka`) |
 | **Background Jobs** | ABP `AsyncPeriodicBackgroundWorkerBase` (`InboxCleanupWorker`) |
+| **Hóa đơn PDF & Ký số** | QuestPDF (font `Lato` tiếng Việt) + `QuickSignHttpClient` (`X-API-Key`) |
 
 ### 3.3. Domain Model (DDD Entities)
 * **Aggregate Root: `Order`** (`FullAuditedAggregateRoot<Guid>`)
   * `OrderCode` (`VARCHAR(32)`): Mã đơn hàng thân thiện (vd: `ORD-98421`).
   * `CustomerId`, `RestaurantId` (`Guid`): Tham chiếu User & Restaurant.
-  * `Status` (`OrderStatus` Enum): `Draft (0)`, `Pending (1)`, `WaitingStock (2)`, `WaitingPayment (3)`, `Confirmed (4)`, `Preparing (5)`, `Delivering (6)`, `Completed (7)`, `Cancelled (8)`, `Failed (9)`.
+  * `Status` (`OrderStatus` Enum): `Draft (0)`, `Pending (1)`, `WaitingStock (2)`, `WaitingPayment (3)`, `Confirmed (4)`, `Preparing (5)`, `Delivering (6)`, `Completed (7)`, `Cancelled (8)`, `Failed (9)`, `Refunded (10)`, `Refunding (11)`.
   * `TotalAmount` (`decimal`), `Currency` (mặc định `'VND'`).
+  * `CompletedAt`, `CustomerConfirmedAt` (`DateTime?`), `QuickSignDocumentId`, `QuickSignDocumentCode`, `BillIssuedAt`, `BillDownloadExpiresAt`: Theo dõi mốc hoàn tất, xác nhận nhận hàng của khách và metadata hóa đơn điện tử.
   * `DeliveryAddress` (Value Object): `Line1`, `Ward`, `District`, `City`, `Latitude`, `Longitude`.
   * `CorrelationId` (`Guid`): Định danh phiên giao dịch Saga xuyên suốt qua Kafka.
 * **Entities con:**
@@ -133,8 +138,12 @@ src/
 * `POST /api/app/order`: Tạo đơn hàng mới và kích hoạt Saga qua Kafka.
 * `GET /api/app/order/{id}`: Xem chi tiết đơn hàng (kèm danh sách món, địa chỉ GPS, lịch sử trạng thái).
 * `GET /api/app/order`: Lọc danh sách đơn hàng có phân trang theo `CustomerId`, `RestaurantId`, `Status`.
-* `PUT /api/app/order/{id}/cancel`: Hủy đơn hàng và kích hoạt chuỗi bù trừ (Compensation).
+* `POST /api/app/order/{id}/cancel`: Hủy đơn hàng và kích hoạt chuỗi bù trừ (Compensation).
 * `PUT /api/app/order/{id}/status`: Cập nhật trạng thái đơn (dành cho Merchant / Delivery: `Preparing`, `Delivering`, `Completed`).
+* `POST /api/app/order/{id}/refund`: Yêu cầu hoàn tiền cho đơn đã hoàn thành (bị chặn sau 24 giờ hoặc khi khách đã xác nhận nhận hàng).
+* `POST /api/app/order/{id}/confirm-receipt`: Khách hàng xác nhận đã nhận đúng sản phẩm (idempotent), khóa hoàn tiền và mở khóa xuất hóa đơn ngay lập tức.
+* `POST /api/app/order/{id}/bill`: Xuất hóa đơn điện tử PDF có chữ ký số (idempotent).
+* `GET /api/app/order/{id}/bill/download`: Tải file PDF hóa đơn đã ký (trong hạn 2 tháng).
 
 ---
 
@@ -224,25 +233,27 @@ Các Topic chính được cấu hình trong `TopicConstants.cs`:
 ### 7.1. QuickBite.Identity (PostgreSQL)
 ```xml
 <ItemGroup>
-  <PackageReference Include="Volo.Abp.Identity.EntityFrameworkCore" Version="10.0.0" />
-  <PackageReference Include="Volo.Abp.OpenIddict.EntityFrameworkCore" Version="10.0.0" />
-  <PackageReference Include="Volo.Abp.EntityFrameworkCore.PostgreSql" Version="10.0.0" />
-  <PackageReference Include="OpenIddict.Server.AspNetCore" Version="7.2.0" />
-  <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="7.0.0" />
-  <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+  <PackageReference Include="Volo.Abp.Identity.EntityFrameworkCore" />
+  <PackageReference Include="Volo.Abp.OpenIddict.EntityFrameworkCore" />
+  <PackageReference Include="Volo.Abp.EntityFrameworkCore.PostgreSql" />
+  <PackageReference Include="OpenIddict.Server.AspNetCore" />
+  <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" />
+  <PackageReference Include="Serilog.AspNetCore" />
 </ItemGroup>
 ```
 
 ### 7.2. QuickBite.Order (MySQL & Kafka MassTransit)
 ```xml
 <ItemGroup>
-  <PackageReference Include="Volo.Abp.EntityFrameworkCore.MySQL" Version="10.0.0" />
-  <PackageReference Include="Volo.Abp.BackgroundWorkers" Version="10.0.0" />
-  <PackageReference Include="Volo.Abp.EventBus.Kafka" Version="10.0.0" />
-  <PackageReference Include="Confluent.Kafka" Version="2.11.1" />
-  <PackageReference Include="MassTransit" Version="8.3.6" />
-  <PackageReference Include="MassTransit.Kafka" Version="8.3.6" />
-  <PackageReference Include="MassTransit.EntityFrameworkCore" Version="8.3.6" />
+  <PackageReference Include="Volo.Abp.EntityFrameworkCore.MySQL" />
+  <PackageReference Include="Volo.Abp.BackgroundWorkers" />
+  <PackageReference Include="Volo.Abp.EventBus.Kafka" />
+  <PackageReference Include="Confluent.Kafka" />
+  <PackageReference Include="MassTransit" />
+  <PackageReference Include="MassTransit.Kafka" />
+  <PackageReference Include="MassTransit.EntityFrameworkCore" />
+  <PackageReference Include="QuestPDF" />
+  <PackageReference Include="Microsoft.Extensions.Http" />
 </ItemGroup>
 ```
 

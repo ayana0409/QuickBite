@@ -1,16 +1,16 @@
-# 📘 Hướng dẫn Triển khai Payment Service & Inventory Service (Java 21 / Spring Boot 3.3)
+# 📘 Hướng dẫn Triển khai Payment Service & Inventory Service (Java / Spring Boot)
 
 > Tài liệu kỹ thuật chuẩn xác **100% theo mã nguồn thực tế** của hai service thanh toán và tồn kho trong hệ thống QuickBite:
-> - **Payment Service:** `Java 21`, `Spring Boot 3.3.2`, `Hexagonal Architecture`, `PostgreSQL`, `Spring Kafka` (Port 8084)
-> - **Inventory Service:** `Java 21`, `Spring Boot 3.3.2`, `Outbox/Inbox Ledger`, `PostgreSQL`, `Spring Kafka` (Port 8083)
+> - **Payment Service:** `Java`, `Spring Boot`, `Hexagonal Architecture`, `PostgreSQL`, `Spring Kafka` (Port 8084)
+> - **Inventory Service:** `Java`, `Spring Boot`, `Outbox/Inbox Ledger`, `PostgreSQL`, `Spring Kafka` (Port 8083)
 
 ---
 
 ## 📑 Mục lục
 
 1. [Tổng quan Kiến trúc 2 Services](#1-tổng-quan-kiến-trúc-2-services)
-2. [Payment Service (Spring Boot 3.3 / Hexagonal Architecture)](#2-payment-service-spring-boot-33--hexagonal-architecture)
-3. [Inventory Service (Spring Boot 3.3 / Stock Reservation & Outbox)](#3-inventory-service-spring-boot-33--stock-reservation--outbox)
+2. [Payment Service (Spring Boot / Hexagonal Architecture)](#2-payment-service-spring-boot-33--hexagonal-architecture)
+3. [Inventory Service (Spring Boot / Stock Reservation & Outbox)](#3-inventory-service-spring-boot-33--stock-reservation--outbox)
 4. [Tích hợp Saga Orchestration qua Apache Kafka](#4-tích-hợp-saga-orchestration-qua-apache-kafka)
 5. [Độ tin cậy: Transactional Outbox & Idempotent Inbox](#5-độ-tin-cậy-transactional-outbox--idempotent-inbox)
 6. [Dependencies & Maven `pom.xml` thực tế](#6-dependencies--maven-pomxml-thực-tế)
@@ -20,7 +20,7 @@
 
 ## 1. Tổng quan Kiến trúc 2 Services
 
-Cả Payment Service và Inventory Service đều được xây dựng trên hệ sinh thái **Java 21** và **Spring Boot 3.3.2**, sử dụng **PostgreSQL** độc lập theo mô hình Database-per-Service.
+Cả Payment Service và Inventory Service đều được xây dựng trên hệ sinh thái **Java** và **Spring Boot**, sử dụng **PostgreSQL** độc lập theo mô hình Database-per-Service.
 
 ```
 src/
@@ -49,7 +49,7 @@ src/
 
 ---
 
-## 2. Payment Service (Spring Boot 3.3 / Hexagonal Architecture)
+## 2. Payment Service (Spring Boot / Hexagonal Architecture)
 
 ### 2.1. Trách nhiệm chính
 * Tiếp nhận yêu cầu thanh toán từ Saga Orchestrator khi có đơn hàng mới (`order.created`).
@@ -60,12 +60,12 @@ src/
 ### 2.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |
 | :--- | :--- |
-| **Framework** | Spring Boot 3.3.2 (Java 21) |
+| **Framework** | Spring Boot (Java) |
 | **Kiến trúc** | **Hexagonal Architecture** (Ports & Adapters / Clean Architecture) |
 | **Database** | **PostgreSQL** (`org.postgresql:postgresql`) |
 | **ORM** | Spring Data JPA (Hibernate) |
 | **Message Broker** | Apache Kafka (`spring-kafka`) |
-| **Documentation** | SpringDoc OpenAPI UI 2.6.0 (`/swagger-ui.html`) |
+| **Documentation** | SpringDoc OpenAPI UI (`/swagger-ui.html`) |
 
 ### 2.3. Cấu trúc Domain & Database Thực tế
 
@@ -120,7 +120,7 @@ public class PaymentEntity {
 
 ---
 
-## 3. Inventory Service (Spring Boot 3.3 / Stock Reservation & Outbox)
+## 3. Inventory Service (Spring Boot / Stock Reservation & Outbox)
 
 ### 3.1. Trách nhiệm chính
 * Quản lý số lượng tồn kho của từng món ăn (`InventoryItem`).
@@ -132,11 +132,11 @@ public class PaymentEntity {
 ### 3.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |
 | :--- | :--- |
-| **Framework** | Spring Boot 3.3.2 (Java 21) |
+| **Framework** | Spring Boot (Java) |
 | **Database** | **PostgreSQL** (`org.postgresql:postgresql`) |
 | **ORM** | Spring Data JPA (Hibernate) |
 | **Message Broker** | Apache Kafka (`spring-kafka`) |
-| **Documentation** | SpringDoc OpenAPI UI 2.6.0 |
+| **Documentation** | SpringDoc OpenAPI UI |
 
 ### 3.3. Cấu trúc Domain & Database Thực tế
 
@@ -280,7 +280,7 @@ Cả hai dự án sử dụng chung bộ dependencies chuẩn hóa:
     <dependency>
         <groupId>org.springdoc</groupId>
         <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-        <version>2.6.0</version>
+        <version>latest</version>
     </dependency>
 
     <!-- JPA & PostgreSQL -->

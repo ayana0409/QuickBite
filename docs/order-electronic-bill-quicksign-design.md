@@ -14,11 +14,13 @@ Tài liệu này mô tả thiết kế tổng thể cho tính năng **xuất hó
 ### 1.2. Quy tắc xác nhận "Đã nhận hàng" (`ConfirmReceipt`)
 - **Mục đích**: Cho phép khách hàng xác nhận đã nhận đúng món ăn ngay sau khi đơn hoàn thành (trong vòng 24 giờ) để mở khóa xuất hóa đơn điện tử sớm mà không cần chờ hết 24 giờ.
 - **Phân quyền & điều kiện**:
-  - Chỉ **chủ đơn hàng** (`CurrentUser.Id == order.CustomerId`) mới có quyền gọi `POST /api/app/order/{id}/confirm-receipt`.
-  - Đơn hàng phải đang ở trạng thái `Completed`, chưa từng xác nhận trước đó (`CustomerConfirmedAt == null`, nếu đã xác nhận trả về `Order:000012`), và vẫn đang trong cửa sổ hoàn tiền (`UtcNow <= EffectiveCompletedAt + RefundWindowHours`, nếu quá 24h trả về `Order:000007`).
+  - Chỉ **chủ đơn hàng** (`CurrentUser.Id == order.CustomerId`, trả `403` nếu không phải) mới có quyền gọi `POST /api/app/order/{id}/confirm-receipt`.
+  - Đơn hàng phải đang ở trạng thái `Completed` (nếu khác trả `Order:000002`).
+  - Gọi lại khi `CustomerConfirmedAt != null` mang tính **idempotent** (trả về `200 OK` cùng `OrderDto` hiện có mà không ghi trùng lịch sử).
+  - Trên giao diện, nút **"Đã nhận hàng"** chỉ hiển thị khi `CanConfirmReceipt == true` (`Status == Completed`, chưa xác nhận, và còn trong cửa sổ `RefundWindowHours`).
 - **Tác động**:
   - Giữ nguyên `Status = OrderStatus.Completed`, gán `CustomerConfirmedAt = DateTime.UtcNow`, ghi `OrderStatusHistory` với `ChangedBy = ChangedBy.Customer`.
-  - **Khóa hoàn tiền ngay lập tức** (ẩn nút hoàn tiền trên UI và chặn ở API với mã `Order:000012`).
+  - **Khóa hoàn tiền ngay lập tức** (ẩn nút hoàn tiền trên UI và chặn API `POST /refund` với mã `Order:000012` — `OrderAlreadyConfirmedByCustomer`).
   - **Mở khóa xuất hóa đơn ngay lập tức** (`IsBillEligible = true`).
 
 ### 1.3. Quy tắc xuất & tải lại hóa đơn điện tử
@@ -121,8 +123,8 @@ sequenceDiagram
 
 ## 3. Thiết Kế Dữ Liệu & API Contract
 
-### 3.1. Cơ sở dữ liệu MySQL (`AppOrders` table trong `quick-bite-order`)
-Bổ sung 6 cột mới trên bảng `AppOrders`:
+### 3.1. Cơ sở dữ liệu MySQL (`Orders` table trong `quick-bite-order`)
+Bổ sung 6 cột mới trên bảng `Orders`:
 - `CompletedAt` (`datetime(6)`, nullable)
 - `CustomerConfirmedAt` (`datetime(6)`, nullable)
 - `QuickSignDocumentId` (`varchar(64)`, nullable)
@@ -139,7 +141,7 @@ Bổ sung 6 cột mới trên bảng `AppOrders`:
 - `Order:000012` (`OrderAlreadyConfirmedByCustomer`): Đơn hàng đã được khách hàng xác nhận nhận hàng trước đó.
 
 ### 3.3. DTO, Endpoints & UI/UX
-- **`OrderDto`**: Bổ sung `CompletedAt`, `CustomerConfirmedAt`, `IsCustomerConfirmed`, `CanConfirmReceipt`, `QuickSignDocumentCode`, `BillIssuedAt`, `BillDownloadExpiresAt`, `IsRefundable`, `RefundDeadline`, `IsBillEligible`, `BillEligibleAt`, `IsBillDownloadable`.
+- **`OrderDto`**: Bổ sung `CompletedAt`, `CustomerConfirmedAt`, `CanConfirmReceipt`, `QuickSignDocumentCode`, `BillIssuedAt`, `BillDownloadExpiresAt`, `IsRefundable`, `RefundDeadline`, `IsBillEligible`, `BillEligibleAt`, `IsBillDownloadable`.
 - **`OrderBillDto`**: `{ orderId, orderCode, documentId, documentCode, issuedAt, downloadExpiresAt, isDownloadable }`.
 - **Endpoints mới (`quick-bite-order`)**:
   - `POST /api/app/order/{id}/confirm-receipt` (`OrderAppService.ConfirmReceiptAsync`): Khách hàng xác nhận đã nhận hàng trong hạn 24h, trả về `OrderDto`.

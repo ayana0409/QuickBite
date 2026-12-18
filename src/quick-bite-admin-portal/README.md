@@ -1,19 +1,19 @@
 # 🛡️ QuickBite Admin & Merchant Portal
 
 <p align="center">
-  <img src="https://img.shields.io/badge/React-19.2-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/Vite-8.2-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8" />
-  <img src="https://img.shields.io/badge/TypeScript-6.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-v4.0-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS v4" />
+  <img src="https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React" />
+  <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4.0-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
   <img src="https://img.shields.io/badge/TanStack_Query-v5-FF4154?style=for-the-badge&logo=reactquery&logoColor=white" alt="TanStack Query" />
-  <img src="https://img.shields.io/badge/Recharts-3.10-22b5bf?style=for-the-badge" alt="Recharts" />
+  <img src="https://img.shields.io/badge/Recharts-22b5bf?style=for-the-badge" alt="Recharts" />
 </p>
 
 ---
 
 ## 📌 Overview
 
-**QuickBite Admin & Merchant Portal** is the high-performance operations cockpit for platform administrators and restaurant merchants. Engineered with **React 19**, **Vite 8**, and **TypeScript**, the Single Page Application (SPA) provides instantaneous response times, real-time POS order triage, rich visual revenue analytics via **Recharts 3**, and multi-level route protection.
+**QuickBite Admin & Merchant Portal** is the high-performance operations cockpit for platform administrators and restaurant merchants. Engineered with **React**, **Vite**, and **TypeScript**, the Single Page Application (SPA) provides instantaneous response times, real-time POS order triage, rich visual revenue analytics via **Recharts**, and multi-level route protection.
 
 The application communicates exclusively with the **API Gateway BFF (Port 3001)** and features a resilient **Silent Token Refresh Queue** that transparently renews expired OAuth2 tokens without interrupting user workflows.
 
@@ -53,7 +53,7 @@ flowchart TD
   * `/merchant/menu`: Visual menu builder (categories, food items, sizing variants, toppings).
   * `/merchant/inventory`: Real-time **3-metric inventory management** (`quantity`, `reservedQuantity`, `availableQuantity`) with restock controls.
   * `/merchant/orders`: Live POS fulfillment queue (`Preparing` ➔ `Delivering` ➔ `Completed`).
-  * `/merchant/revenue`: Interactive revenue and order breakdown powered by **Recharts 3**.
+  * `/merchant/revenue`: Interactive revenue and order breakdown powered by **Recharts**.
   * `/merchant/reviews`: Customer rating stream and feedback tracking.
   * `/merchant/profile`: Address updates and GPS store pin coordinates.
 
@@ -64,7 +64,7 @@ flowchart TD
 * Replays all queued requests with the renewed token with zero UI flickering or user interruption.
 
 ### 3. High-Performance Data Fetching & Caching
-* Built on **TanStack Query v5** (`@tanstack/react-query`) with automatic background refetching, mutation rollback, and caching.
+* Built on **TanStack Query** (`@tanstack/react-query`) with automatic background refetching, mutation rollback, and caching.
 
 ---
 
@@ -72,15 +72,15 @@ flowchart TD
 
 | Component | Technology | Description |
 |---|---|---|
-| **Framework & Build Tool** | `React 19.2.8` + `Vite 8.2.0` | Ultra-fast Hot Module Replacement (HMR) and optimized build |
-| **Language** | `TypeScript 6.x` | Strict type safety across all DTOs and view models |
-| **Styling** | `Tailwind CSS v4.0` (`@tailwindcss/vite`) | Modern CSS utility framework |
-| **Data Fetching & Cache** | `TanStack Query 5.101.4` + `Axios 1.19.0` | Server state management and automatic background synchronization |
-| **Client State Management** | `Zustand 5.0.14` | LocalStorage-persisted authentication store (`authStore.ts`) |
-| **Routing & Guards** | `React Router DOM 7.18.2` | Declarative routing with layout nesting and role guards |
-| **Data Visualization** | `Recharts 3.10.1` | Responsive SVG charts (Area, Bar, Line, Pie) for revenue trends |
-| **Interactive Maps** | `Leaflet 1.9.4` | Merchant restaurant GPS location picker |
-| **Animations** | `Anime.js 4.5.0` + `Lucide React` | Cold-start BootScreen and UI micro-interactions |
+| **Framework & Build Tool** | `React` + `Vite` | Ultra-fast Hot Module Replacement (HMR) and optimized build |
+| **Language** | `TypeScript.x` | Strict type safety across all DTOs and view models |
+| **Styling** | `Tailwind CSS` (`@tailwindcss/vite`) | Modern CSS utility framework |
+| **Data Fetching & Cache** | `TanStack Query` + `Axios` | Server state management and automatic background synchronization |
+| **Client State Management** | `Zustand` | LocalStorage-persisted authentication store (`authStore.ts`) |
+| **Routing & Guards** | `React Router DOM` | Declarative routing with layout nesting and role guards |
+| **Data Visualization** | `Recharts` | Responsive SVG charts (Area, Bar, Line, Pie) for revenue trends |
+| **Interactive Maps** | `Leaflet` | Merchant restaurant GPS location picker |
+| **Animations** | `Anime.js` + `Lucide React` | Cold-start BootScreen and UI micro-interactions |
 
 ---
 
@@ -106,7 +106,7 @@ quick-bite-admin-portal/
 │   ├── App.tsx                          # App router definitions and query provider setup
 │   └── main.tsx                         # Vite application entry point
 ├── index.html                           # HTML template
-└── vite.config.ts                       # Vite 8 configuration with Tailwind v4 plugin
+└── vite.config.ts                       # Vite configuration with Tailwind plugin
 ```
 
 ---
@@ -130,12 +130,12 @@ VITE_IDENTITY_URL=http://localhost:44391
 | `/admin/dashboard` | Admin | Aggregate GMV, revenue charts, and platform KPIs |
 | `/admin/restaurants` | Admin | Manage all restaurants, inspect menus, and toggle active states |
 | `/admin/users` | Admin | Account registry, role modifications, and status management |
-| `/admin/orders` | Admin | Comprehensive platform-wide order search and status timeline |
+| `/admin/orders` | Admin | Comprehensive platform-wide order search, status timeline, and electronic bill issuance/download (`OrderElectronicBillCard`) |
 | `/admin/requests` | Admin | Partner application triage with automated approval flow |
 | `/merchant/dashboard` | Merchant | Quick POS status overview and daily order count |
 | `/merchant/menu` | Merchant | Add/edit dishes, sizing variants, prices, and toppings |
 | `/merchant/inventory` | Merchant | 3-metric stock monitor (`quantity`, `reserved`, `available`) |
-| `/merchant/orders` | Merchant | Live POS order processing (`Preparing` ➔ `Delivering` ➔ `Completed`) |
+| `/merchant/orders` | Merchant | Live POS order processing (`Preparing` ➔ `Delivering` ➔ `Completed`) and electronic bill issuance/download (`OrderDetailModal`) |
 | `/merchant/revenue` | Merchant | Detailed financial charts and period-based earnings breakdown |
 
 ---
@@ -143,7 +143,7 @@ VITE_IDENTITY_URL=http://localhost:44391
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [Node.js 20.11+ LTS](https://nodejs.org/)
+* [Node.js LTS](https://nodejs.org/)
 * Running **API Gateway (Port 3001)**
 
 ### 1. Installation

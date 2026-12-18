@@ -1,8 +1,8 @@
 # 🌐 QuickBite API Gateway & BFF (Backend for Frontend)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/NestJS-11.0.1-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS 11" />
-  <img src="https://img.shields.io/badge/Redis-6.0_Cache-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis" />
+  <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS" />
+  <img src="https://img.shields.io/badge/Redis_Cache-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis" />
   <img src="https://img.shields.io/badge/MongoDB-Mongoose_9.9-47A248?style=for-the-badge&logo=mongodb&logoColor=white" alt="MongoDB" />
   <img src="https://img.shields.io/badge/Rate_Limiting-Throttler_6.5-blue?style=for-the-badge" alt="Rate Limiting" />
   <img src="https://img.shields.io/badge/JWKS-Edge_RS256-green?style=for-the-badge" alt="JWKS" />
@@ -12,7 +12,7 @@
 
 ## 📌 Overview
 
-**QuickBite API Gateway & BFF** is the single entry-point and high-performance edge orchestrator of the QuickBite ecosystem. Built with **NestJS 11**, it shields internal microservices, performs in-flight **JWKS RS256 token verification at the edge**, manages rate limiting, and serves aggregated BFF payloads for the Admin and Merchant portals.
+**QuickBite API Gateway & BFF** is the single entry-point and high-performance edge orchestrator of the QuickBite ecosystem. Built with **NestJS**, it shields internal microservices, performs in-flight **JWKS RS256 token verification at the edge**, manages rate limiting, and serves aggregated BFF payloads for the Admin and Merchant portals.
 
 To deliver ultra-low latency (< 2ms) and eliminate upstream overload, the gateway implements an advanced **2-Layer Caching & Concurrency Pipeline** featuring a **Global HTTP GET Redis Cache** and an in-flight **Request Coalescing Interceptor** (preventing Thundering Herd / Cache Stampede), backed by a **3-tier Dynamic Configuration Engine**.
 
@@ -68,13 +68,13 @@ Request Config Key (e.g., ORDER_URL, RATE_LIMIT_MAX, GET_CACHE_TTL)
 
 | Component | Technology | Description |
 |---|---|---|
-| **Framework** | `NestJS 11.0.1` (`@nestjs/core`, `@nestjs/platform-express`) | High-performance edge web framework |
-| **HTTP Proxy Client** | `@nestjs/axios` (Axios 1.19.0) | Upstream service proxying & aggregation |
-| **Distributed Cache** | `ioredis 6.0.0` | High-throughput Redis client for GET cache & config |
-| **Dynamic Config DB** | `mongoose 9.9.1` | MongoDB document persistence for runtime configs |
-| **Rate Limiter** | `@nestjs/throttler 6.5.0` | Token bucket / sliding window rate limiting |
-| **Token Verification** | `jwks-rsa 4.1.0` + `passport-jwt 4.0.1` | Edge RS256 signature verification |
-| **Concurrency Stream** | `rxjs 7.8.2` (`shareReplay`) | In-flight request deduplication |
+| **Framework** | `NestJS` (`@nestjs/core`, `@nestjs/platform-express`) | High-performance edge web framework |
+| **HTTP Proxy Client** | `@nestjs/axios` (Axios) | Upstream service proxying & aggregation |
+| **Distributed Cache** | `ioredis` | High-throughput Redis client for GET cache & config |
+| **Dynamic Config DB** | `mongoose` | MongoDB document persistence for runtime configs |
+| **Rate Limiter** | `@nestjs/throttler` | Token bucket / sliding window rate limiting |
+| **Token Verification** | `jwks-rsa` + `passport-jwt` | Edge RS256 signature verification |
+| **Concurrency Stream** | `rxjs` (`shareReplay`) | In-flight request deduplication |
 
 ---
 
@@ -140,6 +140,7 @@ PAYMENT_URL=http://localhost:8084/v1
 
 ### 1. Reverse Proxy Routes
 All requests to `/api/catalog/*`, `/api/orders/*`, `/api/inventory/*`, `/api/payments/*`, and `/api/identity/*` are validated at the edge (JWKS RS256) and transparently forwarded to upstream microservices with correlation IDs (`x-correlation-id`).
+- **Electronic Bill Binary Proxy:** Requests to `/bill/download` use `responseType: 'arraybuffer'` to preserve PDF digital signature bytes and expose `Content-Disposition`, `X-Document-Code`, and `X-Document-Id`. Requests to `/bill` use an extended `60000ms` timeout with retries disabled (`maxAttempts = 1`).
 
 ### 2. Admin BFF Reports Endpoints
 * `GET /api/admin/reports/charts`: Aggregated revenue trends, completed vs. cancelled order breakdown by date range (`startDate`, `endDate`, `status`, `merchantId`). (Cached in Redis)
@@ -158,9 +159,9 @@ All requests to `/api/catalog/*`, `/api/orders/*`, `/api/inventory/*`, `/api/pay
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [Node.js 20.11+ LTS](https://nodejs.org/)
-* [Redis 6+](https://redis.io/)
-* [MongoDB 6+](https://www.mongodb.com/)
+* [Node.js LTS](https://nodejs.org/)
+* [Redis](https://redis.io/)
+* [MongoDB](https://www.mongodb.com/)
 
 ### 1. Installation
 ```bash

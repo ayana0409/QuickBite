@@ -46,12 +46,12 @@ QuickBite cho phép khách hàng duyệt nhà hàng, đặt món, than
 
 | Bounded Context | Trách nhiệm | Service | Database |
 |---|---|---|---|
-| **Identity & Access** | Đăng ký, đăng nhập, phân quyền, multi-tenant | Identity (.NET 10 / ABP) | **PostgreSQL** |
-| **Ordering** | Vòng đời đơn hàng, orchestration Saga | Order (.NET 10 / ABP) | **MySQL** |
-| **Catalog** | Nhà hàng, thực đơn, món ăn, xét duyệt, reviews | Catalog (NestJS 11) | **PostgreSQL** |
-| **Payment** | Uỷ quyền, thu tiền, hoàn tiền, Mock Gateway | Payment (Spring Boot 3.3) | **PostgreSQL** |
-| **Inventory** | Tồn kho nguyên liệu, giữ chỗ (reservation) | Inventory (Spring Boot 3.3) | **PostgreSQL** |
-| **Edge Gateway / BFF** | Rate limit, JWKS auth, Aggregation, Dynamic config | API Gateway (NestJS 11) | **Redis + MongoDB** |
+| **Identity & Access** | Đăng ký, đăng nhập, phân quyền, multi-tenant | Identity (.NET / ABP) | **PostgreSQL** |
+| **Ordering** | Vòng đời đơn hàng, orchestration Saga | Order (.NET / ABP) | **MySQL** |
+| **Catalog** | Nhà hàng, thực đơn, món ăn, xét duyệt, reviews | Catalog (NestJS) | **PostgreSQL** |
+| **Payment** | Uỷ quyền, thu tiền, hoàn tiền, Mock Gateway | Payment (Spring Boot) | **PostgreSQL** |
+| **Inventory** | Tồn kho nguyên liệu, giữ chỗ (reservation) | Inventory (Spring Boot) | **PostgreSQL** |
+| **Edge Gateway / BFF** | Rate limit, JWKS auth, Aggregation, Dynamic config | API Gateway (NestJS) | **Redis + MongoDB** |
 
 ### 1.2. Quyết định kiến trúc chủ đạo (ADR tóm tắt)
 - **DB-per-service:** mỗi service sở hữu database riêng, không chia sẻ schema (Order dùng MySQL; Identity, Payment, Inventory, Catalog dùng PostgreSQL).
@@ -67,12 +67,12 @@ QuickBite cho phép khách hàng duyệt nhà hàng, đặt món, than
 
 | Stack | Điểm mạnh | Domain được giao | Database |
 |---|---|---|---|
-| **.NET 10 (ABP 10)** | Permission, DDD building blocks, OpenIddict | **Identity Service** (IAM, Security) | **PostgreSQL** |
-| **.NET 10 (ABP 10)** | MassTransit Saga State Machine, Outbox worker | **Order Service** (Lõi điều phối đơn hàng) | **MySQL** |
-| **Spring Boot 3.3** | Hệ sinh thái JVM tài chính, Hexagonal Architecture | **Payment Service** (Thanh toán & Mock Sandbox) | **PostgreSQL** |
-| **Spring Boot 3.3** | High-throughput inventory hold, Outbox/Inbox | **Inventory Service** (Kho & Giữ chỗ tồn kho) | **PostgreSQL** |
-| **NestJS 11** | Non-blocking I/O, dynamic JSON handling | **Catalog Service** (Nhà hàng, Món, Review, Request) | **PostgreSQL** |
-| **NestJS 11** | Edge routing, Rate limit, 3-tier dynamic config | **API Gateway / BFF** (Edge security & Aggregation) | **Redis + MongoDB** |
+| **.NET (ABP)** | Permission, DDD building blocks, OpenIddict | **Identity Service** (IAM, Security) | **PostgreSQL** |
+| **.NET (ABP)** | MassTransit Saga State Machine, Outbox worker | **Order Service** (Lõi điều phối đơn hàng) | **MySQL** |
+| **Spring Boot** | Hệ sinh thái JVM tài chính, Hexagonal Architecture | **Payment Service** (Thanh toán & Mock Sandbox) | **PostgreSQL** |
+| **Spring Boot** | High-throughput inventory hold, Outbox/Inbox | **Inventory Service** (Kho & Giữ chỗ tồn kho) | **PostgreSQL** |
+| **NestJS** | Non-blocking I/O, dynamic JSON handling | **Catalog Service** (Nhà hàng, Món, Review, Request) | **PostgreSQL** |
+| **NestJS** | Edge routing, Rate limit, 3-tier dynamic config | **API Gateway / BFF** (Edge security & Aggregation) | **Redis + MongoDB** |
 
 **Ghi nhớ nguyên tắc:** .NET giữ *domain lõi & Saga*, Spring giữ *tiền bạc & tồn kho*, NestJS giữ *I/O nặng, dynamic config & API Gateway*.
 
@@ -82,14 +82,14 @@ QuickBite cho phép khách hàng duyệt nhà hàng, đặt món, than
 
 ```
                         ┌───────────────────────────────┐
-       Web / Mobile ───►│       API Gateway (BFF)       │  NestJS 11
+       Web / Mobile ───►│       API Gateway (BFF)       │  NestJS
                         │ auth(JWKS) · rate-limit · BFF │  Redis + MongoDB Config
                         └───────────────┬───────────────┘
             ┌───────────────────┬───────┴───────┬───────────────────┐
             ▼                   ▼               ▼                   ▼
     ┌──────────────┐    ┌──────────────┐ ┌──────────────┐    ┌──────────────┐
     │   Identity   │    │    Order     │ │   Catalog    │    │ Payment/Inv  │
-    │  .NET 10/ABP │    │  .NET 10/ABP │ │  NestJS 11   │    │ Spring Boot  │
+    │  .NET/ABP │    │  .NET/ABP │ │  NestJS   │    │ Spring Boot  │
     │ (PostgreSQL) │    │   (MySQL)    │ │ (PostgreSQL) │    │ (PostgreSQL) │
     └──────────────┘    └───────┬──────┘ └──────────────┘    └──────────────┘
                                 │ (Saga orchestrator)
@@ -147,9 +147,9 @@ QuickBite cho phép khách hàng duyệt nhà hàng, đặt món, than
 
 ## 5. Chi tiết từng Service
 
-### 5.1. Identity Service (.NET 10 / ABP Framework)
+### 5.1. Identity Service (.NET / ABP Framework)
 
-**Trách nhiệm:** Quản lý user, tenant, role/permission, phát hành token OAuth2/OIDC (OpenIddict 7.2), endpoint JWKS cho Gateway xác thực token.
+**Trách nhiệm:** Quản lý user, tenant, role/permission, phát hành token OAuth2/OIDC (OpenIddict), endpoint JWKS cho Gateway xác thực token.
 
 **Kiến trúc nội bộ:** ABP Layered (DDD)
 ```
@@ -163,18 +163,18 @@ src/
 └── QuickBite.Identity.HttpApi.Host/     # Startup, OpenIddict config, JWKS
 ```
 
-**Tech:** ABP Framework 10.0.0, .NET 10, OpenIddict 7.2, EF Core PostgreSQL (`Volo.Abp.EntityFrameworkCore.PostgreSql`), Redis.
+**Tech:** ABP Framework, .NET, OpenIddict, EF Core PostgreSQL (`Volo.Abp.EntityFrameworkCore.PostgreSql`), Redis.
 **Event phát ra:** `user.registered`.
 
 > 📘 **Tài liệu Tích hợp SSO chi tiết:** Xem tại [Hướng Dẫn Tích Hợp QuickBite SSO (OAuth 2.0 / OIDC)](quickbite-sso-integration-guide.md) bao gồm đầy đủ endpoints, cURL, Axios Interceptors và cấu hình Resource Server.
 
 ---
 
-### 5.2. Order Service (.NET 10 / ABP Framework)
+### 5.2. Order Service (.NET / ABP Framework)
 
 **Trách nhiệm:** Lõi nghiệp vụ đặt hàng; đóng vai **Saga Orchestrator State Machine**.
 
-**Database:** **MySQL** (`Volo.Abp.EntityFrameworkCore.MySQL 10.0.0`).
+**Database:** **MySQL** (`Volo.Abp.EntityFrameworkCore.MySQL`).
 
 **Domain model (DDD):**
 - Aggregate Root: `Order`
@@ -201,7 +201,7 @@ src/
 └── QuickBite.Order.HttpApi.Host/
 ```
 
-**Tech:** ABP Framework 10, .NET 10, **MySQL**, MassTransit 8.3.6 (Kafka State Machine), Confluent.Kafka 2.11.1.
+**Tech:** ABP Framework, .NET, **MySQL**, MassTransit (Kafka State Machine), Confluent.Kafka.
 **Pattern áp dụng:** Saga Orchestration, Transactional Outbox, Idempotent Inbox.
 **Event phát ra:** `order.created`, `order.confirmed`, `order.cancelled`.
 **Event tiêu thụ:** `payment.authorized`, `payment.failed`, `stock.reserved`, `stock.rejected` (từ `fulfillment-events`). 
@@ -288,7 +288,7 @@ src/main/java/com/quickbite/payment/
 └── config/
 ```
 
-**Tech:** Spring Boot 3, Spring Kafka, Spring Data JPA, PostgreSQL, SpringDoc OpenAPI.
+**Tech:** Spring Boot, Spring Kafka, Spring Data JPA, PostgreSQL, SpringDoc OpenAPI.
 **Pattern:** Outbox, Inbox (idempotency theo `eventId`), Hexagonal Architecture.
 **Event tiêu thụ:** `order-events` (`OrderWaitingPaymentEto`).
 **Event phát ra:** `fulfillment-events` / `payment-events` (`PaymentCompletedEto`, `PaymentFailedEto`).
@@ -355,7 +355,7 @@ src/
 └── common/          # Rate limiter (@nestjs/throttler), GlobalHttpCacheInterceptor, RequestCoalescingInterceptor
 ```
  
-**Tech:** NestJS 11, `@nestjs/throttler` (rate-limit), Axios HttpService, JWKS validation, Redis Distributed Cache (`ioredis`), MongoDB Config Storage (`mongoose`), Concurrency Deduplication (`RxJS shareReplay`), Health Check Monitor.
+**Tech:** NestJS, `@nestjs/throttler` (rate-limit), Axios HttpService, JWKS validation, Redis Distributed Cache (`ioredis`), MongoDB Config Storage (`mongoose`), Concurrency Deduplication (`RxJS shareReplay`), Health Check Monitor.
 **Lưu ý:** Gateway đóng vai trò Edge BFF với **đường ống 2 tầng (2-Layer Pipeline)**: Tầng 1 Cache Redis phản hồi siêu tốc (< 2ms) và Tầng 2 Request Coalescing gom các truy vấn đồng thời giúp loại bỏ tải dư thừa cho toàn bộ microservice phía sau.
  
 ---

@@ -1,18 +1,18 @@
 # 📦 QuickBite Order Service
 
 <p align="center">
-  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
-  <img src="https://img.shields.io/badge/ABP_Framework-10.0.0-002D62?style=for-the-badge&logo=csharp&logoColor=white" alt="ABP Framework" />
-  <img src="https://img.shields.io/badge/MassTransit-8.3.6-FF5A00?style=for-the-badge&logo=nuget&logoColor=white" alt="MassTransit" />
-  <img src="https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
-  <img src="https://img.shields.io/badge/Apache_Kafka-2.11-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Kafka" />
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET" />
+  <img src="https://img.shields.io/badge/ABP_Framework-002D62?style=for-the-badge&logo=csharp&logoColor=white" alt="ABP Framework" />
+  <img src="https://img.shields.io/badge/MassTransit-FF5A00?style=for-the-badge&logo=nuget&logoColor=white" alt="MassTransit" />
+  <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
+  <img src="https://img.shields.io/badge/Apache_Kafka-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Kafka" />
 </p>
 
 ---
 
 ## 📌 Overview
 
-**QuickBite Order Service** is the central transactional core and distributed **Saga Orchestrator** of the QuickBite platform. Built with **.NET 10** and the **ABP Framework 10.0.0**, it manages the complete lifecycle of customer orders and coordinates cross-microservice transactions across **Inventory** and **Payment** services using an event-driven **MassTransit State Machine**.
+**QuickBite Order Service** is the central transactional core and distributed **Saga Orchestrator** of the QuickBite platform. Built with **.NET** and the **ABP Framework**, it manages the complete lifecycle of customer orders and coordinates cross-microservice transactions across **Inventory** and **Payment** services using an event-driven **MassTransit State Machine**.
 
 The service enforces strict transactional boundaries, ACID storage in **MySQL**, reliable messaging via **Transactional Outbox & Idempotent Inbox**, and local replication of food catalog data for lightning-fast price computation and validation.
 
@@ -81,11 +81,12 @@ sequenceDiagram
 
 | Component | Technology | Description |
 |---|---|---|
-| **Runtime & Framework** | `.NET 10.0`, `ABP Framework 10.0.0` | DDD Layered Architecture |
-| **Database & ORM** | `MySQL 8.0`, `Volo.Abp.EntityFrameworkCore.MySQL 10.0.0` | ACID relational storage for order aggregates and outbox |
-| **Saga Orchestrator** | `MassTransit 8.3.6`, `MassTransit.Kafka`, `MassTransit.EntityFrameworkCore` | State machine persistence and saga routing |
-| **Message Broker** | `Confluent.Kafka 2.11.1`, `Volo.Abp.EventBus.Kafka` | High-throughput event streaming |
-| **Background Tasks** | `Volo.Abp.BackgroundWorkers 10.0.0` | Scheduled outbox dispatcher & inbox maintenance |
+| **Runtime & Framework** | `.NET`, `ABP Framework` | DDD Layered Architecture |
+| **Database & ORM** | `MySQL`, `Volo.Abp.EntityFrameworkCore.MySQL` | ACID relational storage for order aggregates and outbox |
+| **Saga Orchestrator** | `MassTransit`, `MassTransit.Kafka`, `MassTransit.EntityFrameworkCore` | State machine persistence and saga routing |
+| **Message Broker** | `Confluent.Kafka`, `Volo.Abp.EventBus.Kafka` | High-throughput event streaming |
+| **Background Tasks** | `Volo.Abp.BackgroundWorkers` | Scheduled outbox dispatcher & inbox maintenance |
+| **Electronic Billing** | `QuestPDF` (`Lato` font), `QuickSignHttpClient` (`X-API-Key`) | Vietnamese A4 PDF generation & PAdES digital signing |
 | **Documentation & Logs** | Swagger / OpenAPI, `Serilog.AspNetCore` | API documentation & structured logging |
 
 ---
@@ -158,8 +159,12 @@ Configured in `TopicConstants.cs`:
 | `POST` | `/api/app/order` | Bearer JWT | Create new order (Triggers Saga & publishes `order.created`) |
 | `GET` | `/api/app/order/{id}` | Bearer JWT | Get full order details (Items, GPS address, status history) |
 | `GET` | `/api/app/order` | Bearer JWT | Query orders with pagination (`customerId`, `restaurantId`, `status`) |
-| `PUT` | `/api/app/order/{id}/cancel` | Bearer JWT | Cancel order (Triggers compensation flow if confirmed) |
+| `POST` | `/api/app/order/{id}/cancel` | Bearer JWT | Cancel order (Triggers compensation flow if confirmed) |
 | `PUT` | `/api/app/order/{id}/status` | Bearer JWT | Update operational status (`Preparing`, `Delivering`, `Completed`) |
+| `POST` | `/api/app/order/{id}/refund` | Bearer JWT | Request refund (Blocked after 24h or customer receipt confirmation) |
+| `POST` | `/api/app/order/{id}/confirm-receipt` | Bearer JWT | Customer confirms receipt early (locks refund, unlocks electronic bill) |
+| `POST` | `/api/app/order/{id}/bill` | Bearer JWT | Issue QuickSign-signed electronic PDF bill (idempotent) |
+| `GET` | `/api/app/order/{id}/bill/download` | Bearer JWT | Download signed PDF receipt (valid for 2 months from issuance) |
 
 #### Sample Create Order Request (`POST /api/app/order`):
 ```json
@@ -192,9 +197,9 @@ Configured in `TopicConstants.cs`:
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [.NET 10.0+ SDK](https://dotnet.microsoft.com/download)
-* [MySQL 8.0+](https://www.mysql.com/)
-* [Apache Kafka 2.11+](https://kafka.apache.org/) (Running on `localhost:9092`)
+* [.NET SDK](https://dotnet.microsoft.com/download)
+* [MySQL](https://www.mysql.com/)
+* [Apache Kafka](https://kafka.apache.org/) (Running on `localhost:9092`)
 
 ### 1. Database Migration
 Run the DbMigrator console project to apply EF Core migrations to MySQL:
@@ -209,3 +214,24 @@ cd src/QuickBite.Order.HttpApi.Host
 dotnet run
 ```
 The service will start at `http://localhost:44386`. Swagger UI is available at `http://localhost:44386/swagger`.
+
+### 3. Electronic Billing & Refund Cutoff Configuration
+Add the following sections to `appsettings.json` (or pass via environment variables):
+```json
+{
+  "Billing": {
+    "RefundWindowHours": 24,
+    "BillDownloadRetentionMonths": 2
+  },
+  "QuickSign": {
+    "BaseUrl": "https://<quicksign-host>",
+    "ApiKey": "<QUICKSIGN_API_KEY>",
+    "CertificateId": "",
+    "TimeoutSeconds": 30,
+    "DownloadRetryCount": 3,
+    "MaxRetryAfterSeconds": 5,
+    "DefaultReason": "QuickBite Electronic Receipt",
+    "DefaultLocation": "Vietnam"
+  }
+}
+```

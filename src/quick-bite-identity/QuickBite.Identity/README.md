@@ -1,18 +1,18 @@
 # 🔐 QuickBite Identity Service
 
 <p align="center">
-  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
-  <img src="https://img.shields.io/badge/ABP_Framework-10.0.0-002D62?style=for-the-badge&logo=csharp&logoColor=white" alt="ABP Framework" />
-  <img src="https://img.shields.io/badge/OpenIddict-7.2.0-F38020?style=for-the-badge&logo=openid&logoColor=white" alt="OpenIddict" />
-  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-  <img src="https://img.shields.io/badge/Redis-6.0-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis" />
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET" />
+  <img src="https://img.shields.io/badge/ABP_Framework-002D62?style=for-the-badge&logo=csharp&logoColor=white" alt="ABP Framework" />
+  <img src="https://img.shields.io/badge/OpenIddict-F38020?style=for-the-badge&logo=openid&logoColor=white" alt="OpenIddict" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis" />
 </p>
 
 ---
 
 ## 📌 Overview
 
-**QuickBite Identity Service** is the centralized Identity & Access Management (IAM) authority of the QuickBite platform. Built on top of **.NET 10** and the **ABP Framework 10.0.0**, it acts as the primary OAuth 2.0 and OpenID Connect (OIDC) provider using **OpenIddict 7.2.0**.
+**QuickBite Identity Service** is the centralized Identity & Access Management (IAM) authority of the QuickBite platform. Built on top of **.NET** and the **ABP Framework**, it acts as the primary OAuth 2.0 and OpenID Connect (OIDC) provider using **OpenIddict**.
 
 The service is responsible for user registration, multi-role authentication (Customer, Merchant, Admin), fine-grained Role-Based Access Control (RBAC), Google OAuth integration, token issuance (RS256 signed JWTs), and exposing the public JSON Web Key Set (JWKS) discovery endpoints for edge token verification across the microservices ecosystem.
 
@@ -22,7 +22,7 @@ The service is responsible for user registration, multi-role authentication (Cus
 
 ```mermaid
 flowchart TD
-    Client["Clients (Customer Web / Admin Portal)"] -->|POST /connect/token| OIDC["OpenIddict OIDC Engine\n(.NET 10 / ABP)"]
+    Client["Clients (Customer Web / Admin Portal)"] -->|POST /connect/token| OIDC["OpenIddict OIDC Engine\n(.NET / ABP)"]
     Client -->|Google OAuth Credential| GoogleAuth["Google Auth Handler"]
     GoogleAuth --> OIDC
     
@@ -50,12 +50,12 @@ flowchart TD
 
 | Component | Technology | Description |
 |---|---|---|
-| **Runtime & Framework** | `.NET 10.0`, `ABP Framework 10.0.0` | DDD layered architecture with modular domain building blocks |
-| **Authentication Engine** | `OpenIddict 7.2.0` (`OpenIddict.Server.AspNetCore`) | RFC-compliant OAuth 2.0 / OIDC Authorization Server |
+| **Runtime & Framework** | `.NET`, `ABP Framework` | DDD layered architecture with modular domain building blocks |
+| **Authentication Engine** | `OpenIddict` (`OpenIddict.Server.AspNetCore`) | RFC-compliant OAuth 2.0 / OIDC Authorization Server |
 | **Database & ORM** | `PostgreSQL`, Entity Framework Core (`Volo.Abp.EntityFrameworkCore.PostgreSql`) | Relational persistence for identities, claims, and tokens |
-| **Social Login** | `Microsoft.AspNetCore.Authentication.Google 7.0.0` | External identity provider delegation |
+| **Social Login** | `Microsoft.AspNetCore.Authentication.Google` | External identity provider delegation |
 | **Cache & Distributed Store** | `StackExchange.Redis`, `Volo.Abp.Caching.StackExchangeRedis` | Fast permission lookup and distributed grant caching |
-| **Structured Logging** | `Serilog.AspNetCore 9.0.0` | High-performance asynchronous structured logging |
+| **Structured Logging** | `Serilog.AspNetCore` | High-performance asynchronous structured logging |
 
 ---
 
@@ -146,9 +146,9 @@ client_id=QuickBite_Web
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [.NET 10.0+ SDK](https://dotnet.microsoft.com/download)
-* [PostgreSQL 15+](https://www.postgresql.org/)
-* [Redis 6+](https://redis.io/)
+* [.NET SDK](https://dotnet.microsoft.com/download)
+* [PostgreSQL](https://www.postgresql.org/)
+* [Redis](https://redis.io/)
 * [ABP CLI](https://abp.io/docs/latest/cli) (`dotnet tool install -g Volo.Abp.Cli`)
 
 ### 1. Database Migration & Data Seeding
