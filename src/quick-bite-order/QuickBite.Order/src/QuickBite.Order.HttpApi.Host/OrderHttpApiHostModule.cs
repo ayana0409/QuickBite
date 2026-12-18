@@ -337,6 +337,7 @@ public class OrderHttpApiHostModule : AbpModule
 
                 builder
                     .WithAbpExposedHeaders()
+                    .WithExposedHeaders("Content-Disposition", "X-Document-Code", "X-Document-Id")
                     .SetIsOriginAllowed(_ => true)
                     .AllowAnyHeader()
                     .AllowAnyMethod()
@@ -363,6 +364,7 @@ public class OrderHttpApiHostModule : AbpModule
                 httpContext.Response.Headers.AccessControlAllowCredentials = "true";
                 httpContext.Response.Headers.AccessControlAllowHeaders = "*";
                 httpContext.Response.Headers.AccessControlAllowMethods = "GET, POST, OPTIONS, HEAD";
+                httpContext.Response.Headers.AccessControlExposeHeaders = "Content-Disposition, X-Document-Code, X-Document-Id";
             }
 
             if (HttpMethods.IsOptions(httpContext.Request.Method))
