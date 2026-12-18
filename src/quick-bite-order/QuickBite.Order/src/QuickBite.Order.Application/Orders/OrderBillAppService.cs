@@ -94,11 +94,17 @@ public class OrderBillAppService : ApplicationService, IOrderBillAppService
 
             if (!order.CanIssueBill(utcNow, _billingOptions.RefundWindow))
             {
-                throw new BusinessException(
+                var ex = new BusinessException(
                     code: OrderDomainErrorCodes.BillNotEligibleYet,
                     message: "Electronic bill can only be issued after the order has been completed beyond the refund window.")
-                    .WithData("OrderId", order.Id)
-                    .WithData("BillEligibleAt", order.GetBillEligibleAt(_billingOptions.RefundWindow));
+                    .WithData("OrderId", order.Id);
+
+                if (order.GetBillEligibleAt(_billingOptions.RefundWindow) is DateTime eligibleAt)
+                {
+                    ex.WithData("BillEligibleAt", eligibleAt);
+                }
+
+                throw ex;
             }
 
             var unsignedPdf = _pdfGenerator.GeneratePdf(order);
@@ -154,11 +160,21 @@ public class OrderBillAppService : ApplicationService, IOrderBillAppService
         var utcNow = DateTime.UtcNow;
         if (!order.CanDownloadBill(utcNow))
         {
-            throw new BusinessException(
+            var ex = new BusinessException(
                 code: OrderDomainErrorCodes.BillDownloadExpired,
-                message: "The download window for this electronic bill has expired.")
-                .WithData("BillDownloadExpiresAt", order.BillDownloadExpiresAt)
-                .WithData("QuickSignDocumentCode", order.QuickSignDocumentCode);
+                message: "The download window for this electronic bill has expired.");
+
+            if (order.BillDownloadExpiresAt.HasValue)
+            {
+                ex.WithData("BillDownloadExpiresAt", order.BillDownloadExpiresAt.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(order.QuickSignDocumentCode))
+            {
+                ex.WithData("QuickSignDocumentCode", order.QuickSignDocumentCode);
+            }
+
+            throw ex;
         }
 
         var downloaded = !string.IsNullOrWhiteSpace(order.QuickSignDocumentId)
