@@ -10,6 +10,11 @@
     "Order:000003": "Không thể hủy đơn hàng đã hoàn thành.",
     "Order:000004": "Không thể chỉnh sửa thông tin đơn hàng khi đơn đã vào quy trình xử lý. Chỉ được chỉnh sửa khi đơn ở trạng thái Nháp (Draft).",
     "Order:000005": "Không thể gửi đơn hàng không ở trạng thái Nháp (Draft).",
-    "Order:000006": "Không thể gửi đơn hàng chưa có sản phẩm nào."
+    "Order:000006": "Không thể gửi đơn hàng chưa có sản phẩm nào.",
+    "Order:000007": "Đơn hàng đã hoàn thành quá 24 giờ nên không thể yêu cầu hoàn tiền.",
+    "Order:000008": "Hóa đơn chưa sẵn sàng. Bạn có thể xuất hóa đơn sau 24 giờ kể từ khi nhận hàng thành công.",
+    "Order:000009": "Đơn hàng này chưa được xuất hóa đơn điện tử.",
+    "Order:000010": "Đã quá thời hạn 2 tháng để tải lại file PDF hóa đơn.",
+    "Order:000011": "Hệ thống xuất hóa đơn đang tạm thời bận. Vui lòng thử lại sau ít phút."
   }
 }

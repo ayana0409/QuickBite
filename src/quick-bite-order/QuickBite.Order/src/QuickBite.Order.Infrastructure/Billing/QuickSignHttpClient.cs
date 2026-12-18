@@ -124,18 +124,24 @@ public class QuickSignHttpClient : IQuickSignClient
             var documentCode = TryGetHeader(response, DocumentCodeHeaderName);
             var signedBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
 
-            if (string.IsNullOrWhiteSpace(documentId) || string.IsNullOrWhiteSpace(documentCode))
+            if (string.IsNullOrWhiteSpace(documentCode))
             {
                 _logger.LogError(
-                    "QuickSign /api/v1/sign/pdf response missed tracking headers. DocumentId={DocumentId}, DocumentCode={DocumentCode}",
-                    documentId,
-                    documentCode);
+                    "QuickSign /api/v1/sign/pdf response missed X-Document-Code header. DocumentId={DocumentId}",
+                    documentId);
                 throw new BusinessException(
                     code: OrderDomainErrorCodes.QuickSignServiceUnavailable,
                     message: "QuickSign returned an incomplete signing response.");
             }
 
-            return new QuickSignPdfResult(documentId, documentCode, signedBytes, fileName);
+            if (string.IsNullOrWhiteSpace(documentId))
+            {
+                _logger.LogWarning(
+                    "QuickSign /api/v1/sign/pdf response did not include X-Document-Id header. Falling back to DocumentCode={DocumentCode}.",
+                    documentCode);
+            }
+
+            return new QuickSignPdfResult(documentId ?? string.Empty, documentCode, signedBytes, fileName);
         }
     }
 

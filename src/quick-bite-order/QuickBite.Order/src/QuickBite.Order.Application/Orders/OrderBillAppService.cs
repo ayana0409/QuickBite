@@ -87,7 +87,7 @@ public class OrderBillAppService : ApplicationService, IOrderBillAppService
             var utcNow = DateTime.UtcNow;
 
             // Idempotent return if the electronic bill has already been issued
-            if (!string.IsNullOrWhiteSpace(order.QuickSignDocumentId))
+            if (!string.IsNullOrWhiteSpace(order.QuickSignDocumentCode))
             {
                 return MapToOrderBillDto(order, utcNow);
             }
@@ -128,7 +128,7 @@ public class OrderBillAppService : ApplicationService, IOrderBillAppService
             {
                 // Reload in case another instance persisted the bill concurrently
                 var reloadedOrder = await _orderRepository.GetAsync(orderId, includeDetails: true, cancellationToken: cancellationToken);
-                if (!string.IsNullOrWhiteSpace(reloadedOrder.QuickSignDocumentId))
+                if (!string.IsNullOrWhiteSpace(reloadedOrder.QuickSignDocumentCode))
                 {
                     return MapToOrderBillDto(reloadedOrder, DateTime.UtcNow);
                 }

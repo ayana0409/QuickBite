@@ -368,16 +368,15 @@ public class Order : FullAuditedAggregateRoot<Guid>
     /// <summary>
     /// Records QuickSign electronic bill metadata on the order in an idempotent manner.
     /// </summary>
-    public void MarkBillIssued(string documentId, string documentCode, DateTime issuedAt, DateTime downloadExpiresAt)
+    public void MarkBillIssued(string? documentId, string documentCode, DateTime issuedAt, DateTime downloadExpiresAt)
     {
-        Check.NotNullOrWhiteSpace(documentId, nameof(documentId));
         Check.NotNullOrWhiteSpace(documentCode, nameof(documentCode));
 
         // Preserve original issuance metadata if already recorded
-        if (!string.IsNullOrWhiteSpace(QuickSignDocumentId))
+        if (!string.IsNullOrWhiteSpace(QuickSignDocumentCode))
             return;
 
-        QuickSignDocumentId = documentId.Trim();
+        QuickSignDocumentId = string.IsNullOrWhiteSpace(documentId) ? null : documentId.Trim();
         QuickSignDocumentCode = documentCode.Trim();
         BillIssuedAt = issuedAt;
         BillDownloadExpiresAt = downloadExpiresAt;
@@ -388,7 +387,7 @@ public class Order : FullAuditedAggregateRoot<Guid>
     /// </summary>
     public bool CanDownloadBill(DateTime utcNow)
     {
-        return !string.IsNullOrWhiteSpace(QuickSignDocumentId)
+        return (!string.IsNullOrWhiteSpace(QuickSignDocumentId) || !string.IsNullOrWhiteSpace(QuickSignDocumentCode))
             && BillDownloadExpiresAt.HasValue
             && utcNow <= BillDownloadExpiresAt.Value;
     }
