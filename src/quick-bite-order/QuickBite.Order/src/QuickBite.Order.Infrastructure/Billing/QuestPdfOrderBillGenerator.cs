@@ -76,7 +76,7 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
                     // Order & Payment Summary
                     content.Item().Row(row =>
                     {
-                        row.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Column(left =>
+                        row.RelativeItem(10).Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Column(left =>
                         {
                             left.Spacing(3);
                             left.Item().Text("THÔNG TIN KHÁCH HÀNG").FontSize(9).Bold().FontColor(Colors.Grey.Darken2);
@@ -87,14 +87,21 @@ public class QuestPdfOrderBillGenerator : IOrderBillPdfGenerator
 
                         row.ConstantItem(12);
 
-                        row.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Column(right =>
+                        row.RelativeItem(11).Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Column(right =>
                         {
                             right.Spacing(3);
                             right.Item().Text("THÔNG TIN THANH TOÁN").FontSize(9).Bold().FontColor(Colors.Grey.Darken2);
                             right.Item().Text($"Thời gian đặt: {createdAtVn}");
                             right.Item().Text($"Hoàn thành lúc: {completedAtVn}");
                             right.Item().Text($"Phương thức: {FormatPaymentMethod(order.PaymentMethod)}");
-                            right.Item().Text($"Mã giao dịch: {(string.IsNullOrWhiteSpace(order.PaymentTransactionId) ? "—" : order.PaymentTransactionId)}");
+
+                            // Keep long UUID transaction IDs on a single line inside the summary box
+                            var transactionId = string.IsNullOrWhiteSpace(order.PaymentTransactionId) ? "—" : order.PaymentTransactionId;
+                            right.Item().Text(text =>
+                            {
+                                text.Span("Mã giao dịch: ");
+                                text.Span(transactionId).FontSize(8.5f);
+                            });
                         });
                     });
 
