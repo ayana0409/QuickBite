@@ -1,4 +1,5 @@
 import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   X,
   MapPin,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ExtendedOrder, OrderItem, OrderStatus, OrderStatusHistory } from '../../../types';
 import { formatDateTime, formatVND } from '../../../utils/dateHelper';
+import { OrderElectronicBillCard } from '../../../components/common/OrderElectronicBillCard';
 
 interface OrderDetailDrawerProps {
   order: ExtendedOrder | null;
@@ -46,6 +48,8 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   onClose,
   onOpenForceCancel,
 }) => {
+  const queryClient = useQueryClient();
+
   if (!isOpen || !order) return null;
 
   const isCancellable =
@@ -199,6 +203,15 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Electronic Bill Section */}
+          <OrderElectronicBillCard
+            order={order}
+            variant="dark"
+            onBillIssued={() => {
+              queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+            }}
+          />
 
           {/* Bottom Section: Status Timeline */}
           <div className="space-y-3">
