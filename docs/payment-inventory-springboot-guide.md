@@ -53,9 +53,9 @@ src/
 
 ### 2.1. Trách nhiệm chính
 * Tiếp nhận yêu cầu thanh toán từ Saga Orchestrator khi có đơn hàng mới (`order.created`).
-* Thực thi xử lý thanh toán thông qua **Mock Payment Gateway** (Sandbox Simulation) hoặc cổng mở rộng.
+* Thực thi xử lý thanh toán thông qua **Ví QuickBite (`WALLET`)** hoặc **Mock Payment Gateway** (Sandbox Simulation).
 * Publish kết quả thanh toán (`payment.authorized` hoặc `payment.failed`) về topic `fulfillment-events` để Order Service tiếp tục luồng Saga.
-* Hỗ trợ hoàn tiền hoặc void giao dịch khi có sự kiện bù trừ (`saga.payment.refund` / `order.cancelled`).
+* Xử lý hoàn tiền bất đồng bộ khi có sự kiện hủy/hoàn tiền (`OrderRefundRequestedEto` ➔ `PaymentRefundedEto` / `PaymentRefundFailedEto`), hỗ trợ Admin tra cứu và thử lại hoàn tiền (`retry-refund`).
 
 ### 2.2. Công nghệ sử dụng
 | Thành phần | Công nghệ thực tế |
@@ -92,7 +92,7 @@ public class PaymentEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "method", nullable = false)
-    private PaymentMethod method; // MOCK_PAYMENT, COD, CREDIT_CARD, MOMO
+    private PaymentMethod method; // MOCK_PAYMENT, WALLET, COD, CREDIT_CARD, MOMO
 
     @Column(name = "transaction_id")
     private String transactionId;
@@ -114,9 +114,14 @@ public class PaymentEntity {
 ```
 
 ### 2.4. Endpoints Payment Service (Port 8084)
+* `POST /v1/payments`: Khởi tạo giao dịch thanh toán mới.
 * `GET /v1/payments/{id}`: Tra cứu chi tiết giao dịch thanh toán.
 * `GET /v1/payments/order/{orderId}`: Tra cứu giao dịch theo mã đơn hàng.
-* `POST /v1/payments/mock/process`: Kích hoạt mô phỏng thanh toán Sandbox (cho phép chọn Thành công / Thất bại phục vụ demo luồng Saga).
+* `POST /v1/payments/batch`: Tra cứu hàng loạt giao dịch theo danh sách đơn hàng.
+* `GET /v1/payments/my-transactions` & `GET /v1/payments/my-transactions/{transactionId}`: Lịch sử giao dịch của người dùng đang đăng nhập.
+* `POST /v1/payments/{id}/mock-process`: Kích hoạt mô phỏng thanh toán Sandbox (Thành công / Thất bại phục vụ demo luồng Saga).
+* `GET /v1/payments/admin/transactions`: Danh sách giao dịch thanh toán & trạng thái hoàn tiền (dành cho Admin).
+* `POST /v1/payments/admin/transactions/{transactionId}/retry-refund`: Admin kích hoạt thử lại giao dịch hoàn tiền bị lỗi.
 
 ---
 

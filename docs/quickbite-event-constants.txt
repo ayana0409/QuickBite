@@ -9,14 +9,23 @@ export const TENANT_CREATED = 'tenant.created';
 
 // ORDER SERVICE
 export const ORDER_CREATED = 'order.created';
+export const ORDER_SUBMITTED = 'order.submitted';
+export const ORDER_WAITING_PAYMENT = 'order.waiting-payment';
 export const ORDER_CONFIRMED = 'order.confirmed';
+export const ORDER_PREPARING = 'order.preparing';
+export const ORDER_DELIVERING = 'order.delivering';
+export const ORDER_COMPLETED = 'order.completed';
 export const ORDER_CANCELLED = 'order.cancelled';
+export const ORDER_REVERTED_TO_DRAFT = 'order.reverted-to-draft';
+export const ORDER_REFUND_REQUESTED = 'order.refund-requested';
+export const ORDER_REFUNDED = 'order.refunded';
 
 // PAYMENT SERVICE
 export const PAYMENT_AUTHORIZED = 'payment.authorized';
 export const PAYMENT_CAPTURED = 'payment.captured';
 export const PAYMENT_FAILED = 'payment.failed';
 export const PAYMENT_REFUNDED = 'payment.refunded';
+export const PAYMENT_REFUND_FAILED = 'payment.refund-failed';
 
 // INVENTORY SERVICE
 export const STOCK_RESERVED = 'stock.reserved';

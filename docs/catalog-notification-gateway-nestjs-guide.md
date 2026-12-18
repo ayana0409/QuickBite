@@ -28,16 +28,19 @@ src/
 │       ├── restaurant/                  # Quản lý nhà hàng & thông tin địa chỉ GPS
 │       ├── category/                    # Danh mục món ăn theo nhà hàng
 │       ├── food-item/                   # Món ăn, biến thể (variants), toppings (JSONB)
+│       ├── search/                      # Tìm kiếm nhà hàng & món ăn
+│       ├── recommendation/              # Gợi ý món ăn & nhà hàng nổi bật
 │       ├── request/                     # Generic Request Center (Duyệt đối tác, báo cáo món)
 │       ├── review/                      # Đánh giá món ăn & nhà hàng (Unique per order item)
 │       ├── auth/                        # JWKS-RSA Passport Strategy & Roles Guards
 │       ├── common/                      # Response Envelopes, Exception Filters, DTOs
+│       ├── migrations/                  # TypeORM database migrations
 │       └── health/                      # Health Check Endpoint
 │
 └── quick-bite-api-gateway/              # API Gateway & BFF (Port 3001)
     └── src/
         ├── auth/                        # Edge JWT Token Guard & Role Checking
-        ├── proxy/                       # Reverse Proxy chuyển tiếp request tới microservices
+        ├── proxy/                       # Reverse Proxy chuyển tiếp request tới microservices (hỗ trợ binary arraybuffer cho PDF bill)
         ├── admin/                       # Admin BFF Service (Gom dữ liệu thống kê tổng hợp)
         ├── merchant/                    # Merchant BFF Service (Gom dữ liệu POS/Dashboard)
         ├── cache/                       # Redis Cache Service (ioredis)

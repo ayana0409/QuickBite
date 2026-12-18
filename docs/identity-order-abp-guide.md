@@ -43,7 +43,7 @@ src/
         ├── QuickBite.Order.Application.Contracts/     # CreateOrderDto, OrderDto, IOrderAppService
         ├── QuickBite.Order.Application/               # OrderAppService, Event Handlers
         ├── QuickBite.Order.EntityFrameworkCore/       # OrderDbContext (MySQL), Migrations
-        ├── QuickBite.Order.Infrastructure/            # MassTransit StateMachine, Kafka Producers/Consumers, Workers
+        ├── QuickBite.Order.Infrastructure/            # MassTransit StateMachine, Kafka Producers/Consumers, Workers, Billing (QuestPDF & QuickSign)
         ├── QuickBite.Order.HttpApi/                   # Order REST Controllers
         ├── QuickBite.Order.HttpApi.Client/            # Client proxies
         ├── QuickBite.Order.DbMigrator/                # DB Migration runner
@@ -126,6 +126,7 @@ src/
   * `CustomerId`, `RestaurantId` (`Guid`): Tham chiếu User & Restaurant.
   * `Status` (`OrderStatus` Enum): `Draft (0)`, `Pending (1)`, `WaitingStock (2)`, `WaitingPayment (3)`, `Confirmed (4)`, `Preparing (5)`, `Delivering (6)`, `Completed (7)`, `Cancelled (8)`, `Failed (9)`, `Refunded (10)`, `Refunding (11)`.
   * `TotalAmount` (`decimal`), `Currency` (mặc định `'VND'`).
+  * `PaymentMethod` (`MockPayment`, `Wallet`), `PaymentTransactionId`, `PaymentRefundStatus`, `RefundFailureReason`: Theo dõi thanh toán và trạng thái hoàn tiền.
   * `CompletedAt`, `CustomerConfirmedAt` (`DateTime?`), `QuickSignDocumentId`, `QuickSignDocumentCode`, `BillIssuedAt`, `BillDownloadExpiresAt`: Theo dõi mốc hoàn tất, xác nhận nhận hàng của khách và metadata hóa đơn điện tử.
   * `DeliveryAddress` (Value Object): `Line1`, `Ward`, `District`, `City`, `Latitude`, `Longitude`.
   * `CorrelationId` (`Guid`): Định danh phiên giao dịch Saga xuyên suốt qua Kafka.
@@ -136,14 +137,20 @@ src/
 
 ### 3.4. Endpoints Order Service (Port 44386)
 * `POST /api/app/order`: Tạo đơn hàng mới và kích hoạt Saga qua Kafka.
-* `GET /api/app/order/{id}`: Xem chi tiết đơn hàng (kèm danh sách món, địa chỉ GPS, lịch sử trạng thái).
+* `GET /api/app/order/{id}`: Xem chi tiết đơn hàng (kèm danh sách món, địa chỉ GPS, lịch sử trạng thái, cờ hoàn tiền/hóa đơn).
 * `GET /api/app/order`: Lọc danh sách đơn hàng có phân trang theo `CustomerId`, `RestaurantId`, `Status`.
+* `GET /api/app/order/my-orders`: Lấy danh sách đơn hàng của khách hàng đang đăng nhập.
+* `GET /api/app/order/by-restaurant`: Lấy danh sách đơn hàng theo nhà hàng (dành cho Merchant).
+* `GET /api/app/order/admin-list`: Tra cứu danh sách đơn hàng toàn hệ thống (dành cho Admin).
+* `POST /api/app/order/{id}/submit`: Xác nhận gửi đơn vào luồng xử lý Saga.
 * `POST /api/app/order/{id}/cancel`: Hủy đơn hàng và kích hoạt chuỗi bù trừ (Compensation).
+* `POST /api/app/order/{id}/force-cancel`: Admin cưỡng chế hủy đơn hàng.
 * `PUT /api/app/order/{id}/status`: Cập nhật trạng thái đơn (dành cho Merchant / Delivery: `Preparing`, `Delivering`, `Completed`).
 * `POST /api/app/order/{id}/refund`: Yêu cầu hoàn tiền cho đơn đã hoàn thành (bị chặn sau 24 giờ hoặc khi khách đã xác nhận nhận hàng).
 * `POST /api/app/order/{id}/confirm-receipt`: Khách hàng xác nhận đã nhận đúng sản phẩm (idempotent), khóa hoàn tiền và mở khóa xuất hóa đơn ngay lập tức.
 * `POST /api/app/order/{id}/bill`: Xuất hóa đơn điện tử PDF có chữ ký số (idempotent).
 * `GET /api/app/order/{id}/bill/download`: Tải file PDF hóa đơn đã ký (trong hạn 2 tháng).
+* `GET /api/app/order/statistics` & `GET /api/app/order/admin-statistics`: Thống kê doanh thu và số lượng đơn hàng cho Merchant / Admin.
 
 ---
 
@@ -263,7 +270,7 @@ Các Topic chính được cấu hình trong `TopicConstants.cs`:
 
 ```bash
 # 1. Chạy Identity Service (Port 44391 - PostgreSQL)
-cd src/quick-bite-identity/QuickBite.Identity/src/QuickBite.Identity.HttpApi.Host
+cd src/quick-bite-identity/QuickBite.Identity/src/QuickBite.Identity.Web
 dotnet run
 
 # 2. Chạy Order Service (Port 44386 - MySQL & Kafka)

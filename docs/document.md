@@ -160,7 +160,7 @@ src/
 ├── QuickBite.Identity.Application.Contracts/
 ├── QuickBite.Identity.EntityFrameworkCore/  # DbContext (PostgreSQL)
 ├── QuickBite.Identity.HttpApi/          # Controllers
-└── QuickBite.Identity.HttpApi.Host/     # Startup, OpenIddict config, JWKS
+└── QuickBite.Identity.Web/              # Startup, OpenIddict config, JWKS
 ```
 
 **Tech:** ABP Framework, .NET, OpenIddict, EF Core PostgreSQL (`Volo.Abp.EntityFrameworkCore.PostgreSql`), Redis.

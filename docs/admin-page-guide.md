@@ -78,25 +78,29 @@ src/quick-bite-admin-portal/src/
 │   ├── admin/                    # Components riêng cho Admin (Modals duyệt đơn, bảng users)
 │   ├── merchant/                 # Components riêng cho Merchant (Menu item cards, Variant modal)
 │   ├── dashboard/                # Metric cards, Chart containers, KPI stats
-│   └── common/                   # ToastContainer, Modal, LoadingSpinner, Pagination
+│   └── common/                   # ToastContainer, Modal, LoadingSpinner, Pagination, OrderElectronicBillCard
+├── constants/                    # Hằng số cấu hình UI & trạng thái
 ├── guards/
 │   ├── AuthGuard.tsx             # Kiểm tra đăng nhập và đối soát Role (Admin / Merchant)
 │   └── RestaurantGuard.tsx       # Bắt buộc Merchant phải có hồ sơ quán (nếu chưa có -> /merchant/setup)
+├── hooks/                        # Custom React hooks
 ├── layouts/
 │   ├── AdminLayout.tsx           # Khung Admin (Sidebar quản trị, Header, Notification bell)
 │   ├── MerchantLayout.tsx        # Khung Merchant (Sidebar POS, Restaurant switcher, Header)
 │   └── AuthLayout.tsx            # Khung Login / Register
 ├── pages/
 │   ├── auth/
-│   │   ├── LoginPage.tsx         # Đăng nhập bằng tài khoản hoặc Google OAuth
-│   │   └── RegisterPage.tsx      # Đăng ký tài khoản Merchant
+│   │   └── LoginPage.tsx         # Đăng nhập bằng tài khoản hoặc Google OAuth
 │   ├── admin/
 │   │   ├── DashboardPage.tsx     # Thống kê toàn sàn, biểu đồ doanh thu hệ thống
 │   │   ├── RestaurantsPage.tsx   # Danh sách và duyệt trạng thái nhà hàng
 │   │   ├── UsersPage.tsx         # Quản lý tài khoản, gán quyền Role
 │   │   ├── OrdersPage.tsx        # Giám sát đơn hàng toàn sàn
+│   │   ├── orders/               # OrderDetailDrawer, ForceCancelModal, OrderFilters
 │   │   ├── CategoryModerationPage.tsx # Kiểm duyệt danh mục món
-│   │   └── RequestsPage.tsx      # Duyệt yêu cầu đăng ký mở quán của đối tác
+│   │   ├── RequestsPage.tsx      # Duyệt yêu cầu đăng ký mở quán của đối tác
+│   │   ├── AdvancedReports.tsx   # Báo cáo phân tích tài chính & vận hành
+│   │   └── SystemConfig.tsx      # Cấu hình hệ thống động (MongoDB / Redis)
 │   ├── merchant/
 │   │   ├── DashboardPage.tsx     # Bảng điều khiển POS nhận đơn tức thì
 │   │   ├── CreateRestaurantPage.tsx # Form tạo hồ sơ nhà hàng lần đầu
@@ -120,7 +124,8 @@ src/quick-bite-admin-portal/src/
 ├── stores/
 │   ├── authStore.ts              # Zustand Store lưu User, Access Token, Refresh Token (Persist LocalStorage)
 │   └── toastStore.ts             # Zustand Store quản lý thông báo Toast nổi
-└── types/                        # TypeScript Interfaces & Enums toàn hệ thống
+├── types/                        # TypeScript Interfaces & Enums toàn hệ thống
+└── utils/                        # Tiện ích định dạng & helper dùng chung
 ```
 
 ---
@@ -218,6 +223,7 @@ Nhằm xử lý bài toán **Cold-Start (ngủ đông)** khi backend deploy trê
   "type": "module",
   "dependencies": {
     "@hookform/resolvers": "latest",
+    "@react-oauth/google": "latest",
     "@tanstack/react-query": "latest",
     "@types/leaflet": "latest",
     "animejs": "latest",

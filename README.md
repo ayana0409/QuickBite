@@ -314,7 +314,7 @@ cd src/quick-bite-api-gateway && npm install && npm run start:dev
 cd src/quick-bite-catalog && npm install && npm run start:dev
 
 # Terminal 3 - Identity Service (.NET - Port 44391)
-cd src/quick-bite-identity/QuickBite.Identity/src/QuickBite.Identity.HttpApi.Host
+cd src/quick-bite-identity/QuickBite.Identity/src/QuickBite.Identity.Web
 dotnet run
 
 # Terminal 4 - Order Service (.NET - Port 44386)
@@ -356,7 +356,7 @@ cd src/quick-bite-admin-portal && npm install && npm run dev
 
 All detailed architecture, design, API, and service guides live in [`./docs`](./docs):
 
-- **Architecture & Database**: [System Overview](./docs/document.md), [Frontend Architecture](./docs/document-fe.md), [Database Design](./docs/quickbite-database-design.md), [SSO Integration Guide](./docs/quickbite-sso-integration-guide.md)
+- **Architecture & Database**: [System Overview](./docs/document.md), [Frontend Architecture](./docs/document-fe.md), [Database Design](./docs/quickbite-database-design.md), [SSO Integration Guide](./docs/quickbite-sso-integration-guide.md), [Kafka Event Constants](./docs/quickbite-event-constants.txt)
 - **API & Feature Design**: [API Endpoints Summary](./docs/endpoints_summary.md), [Electronic Bill & 24h Refund Design](./docs/order-electronic-bill-quicksign-design.md)
 - **Service & App Guides**: [Identity & Order (.NET / ABP)](./docs/identity-order-abp-guide.md), [Payment & Inventory (Spring Boot)](./docs/payment-inventory-springboot-guide.md), [Catalog & API Gateway (NestJS)](./docs/catalog-notification-gateway-nestjs-guide.md), [Customer Web (Next.js)](./docs/user-page-guide.md), [Admin & Merchant Portal (React / Vite)](./docs/admin-page-guide.md)
 

@@ -59,6 +59,9 @@ src/quick-bite-customer-web/
 │   ├── layout.tsx                       # Root Layout (ClientBootManager, Providers, ToastProvider)
 │   ├── page.tsx                         # Trang chủ (Hero Banner, Danh mục, Nhà hàng nổi bật - SSR)
 │   ├── globals.css                      # Tailwind theme setup
+│   ├── nearby/                          # Khám phá nhà hàng gần bạn
+│   ├── search/                          # Tìm kiếm món ăn & nhà hàng
+│   ├── transactions/                    # Lịch sử giao dịch & ví QuickBite
 │   ├── restaurant/
 │   │   └── [id]/page.tsx                # Trang chi tiết nhà hàng, danh mục món ăn & reviews
 │   ├── food/
@@ -67,17 +70,21 @@ src/quick-bite-customer-web/
 │   │   └── page.tsx                     # Trang thanh toán (Chọn địa chỉ Map GPS, hình thức thanh toán)
 │   ├── order/
 │   │   └── [orderId]/
-│   │       ├── page.tsx                 # Trang theo dõi đơn hàng live (OrderStatusStepper, Map)
+│   │       ├── page.tsx                 # Trang theo dõi đơn hàng live (OrderStatusStepper, Hóa đơn, Đã nhận hàng)
 │   │       └── review/page.tsx          # Trang gửi đánh giá món ăn sau khi nhận đơn
 │   ├── orders/
 │   │   └── page.tsx                     # Lịch sử đơn hàng của tôi
 │   ├── partner-registration/
 │   │   └── page.tsx                     # Đăng ký mở quán đối tác (Tạo CatalogRequest)
-│   ├── payment/                         # Callback thanh toán
-│   └── profile/
-│       └── page.tsx                     # Hồ sơ người dùng & quản lý sổ địa chỉ
+│   ├── payment/
+│   │   └── sandbox/page.tsx             # Mô phỏng cổng thanh toán Sandbox
+│   ├── profile/
+│   │   └── page.tsx                     # Hồ sơ người dùng & quản lý sổ địa chỉ
+│   └── api/                             # Next.js BFF Route Handlers (auth, identity, order/*, payment/*, reviews/*, geocoding, health)
 │
 └── src/
+    ├── hooks/                           # Custom React hooks
+    ├── instrumentation.ts               # Server instrumentation / startup hook
     ├── components/
     │   ├── home/                        # Hero, CategoryBar, RestaurantGrid, PromoBanner
     │   ├── partner-registration/        # Form đăng ký đối tác nhà hàng
@@ -113,7 +120,7 @@ src/quick-bite-customer-web/
 ### 4.2. Luồng Thanh toán & Định vị GPS (`/checkout`)
 * Nhập địa chỉ giao hàng chi tiết (Số nhà, Phường, Quận, Thành phố).
 * Tích hợp **Leaflet Map (`CheckoutMapPicker.tsx`)**: Cho phép khách hàng ghim trực tiếp tọa độ (Latitude / Longitude) trên bản đồ số để shipper giao hàng chính xác.
-* Chọn phương thức thanh toán: `COD` (Tiền mặt), `MOCK_PAYMENT` (Sandbox Demo), `MOMO`, `CREDIT_CARD`.
+* Chọn phương thức thanh toán: **Ví QuickBite (`WALLET`)** hoặc **Thanh toán trực tuyến (`MOCK_PAYMENT` / `/payment/sandbox`)**.
 * Kích hoạt gọi API `POST /api/orders` qua Gateway để tạo đơn và khởi động chuỗi **Saga Orchestrator**.
 
 ### 4.3. Theo dõi Đơn hàng Trực quan (`/order/[orderId]`)
@@ -211,9 +218,11 @@ interface CartItem {
   },
   "dependencies": {
     "@hookform/resolvers": "latest",
+    "@react-oauth/google": "latest",
     "@types/leaflet": "latest",
     "animejs": "latest",
     "clsx": "latest",
+    "js-cookie": "latest",
     "leaflet": "latest",
     "lucide-react": "latest",
     "next": "latest",
