@@ -10,6 +10,12 @@
     "Order:000003": "Cannot cancel completed order.",
     "Order:000004": "Cannot update order details once the order has entered processing state. Updates are only allowed when order is in Draft status.",
     "Order:000005": "Cannot submit an order that is not in Draft status.",
-    "Order:000006": "Cannot submit an empty order."
+    "Order:000006": "Cannot submit an empty order.",
+    "Order:000007": "This order was completed more than 24 hours ago and can no longer be refunded.",
+    "Order:000008": "The electronic receipt is not ready yet. It will be available 24 hours after delivery is completed.",
+    "Order:000009": "No electronic receipt has been issued for this order yet.",
+    "Order:000010": "The 2-month window to download the PDF receipt has expired.",
+    "Order:000011": "The electronic receipt service is temporarily busy. Please try again in a few moments.",
+    "Order:000012": "You have already confirmed receipt of this order and can no longer request a refund."
   }
 }

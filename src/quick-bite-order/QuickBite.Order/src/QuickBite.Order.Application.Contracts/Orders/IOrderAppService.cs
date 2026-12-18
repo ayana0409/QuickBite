@@ -32,6 +32,8 @@ public interface IOrderAppService : IApplicationService
 
     Task RefundAsync(Guid id, RefundOrderDto? input = null);
 
+    Task<OrderDto> ConfirmReceiptAsync(Guid id);
+
     Task<RestaurantOrderStatisticsDto> GetStatisticsAsync(GetOrderStatisticsInput input);
 
     Task<AdminOrderStatisticsDto> GetAdminStatisticsAsync();

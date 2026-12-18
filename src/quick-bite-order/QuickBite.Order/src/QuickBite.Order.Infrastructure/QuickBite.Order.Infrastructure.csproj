@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <PackageReference Include="MassTransit.Kafka" Version="8.3.6" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <ProjectReference Include="..\QuickBite.Order.Domain\QuickBite.Order.Domain.csproj" />
     <ProjectReference Include="..\QuickBite.Order.Domain.Shared\QuickBite.Order.Domain.Shared.csproj" />
     <PackageReference Include="Volo.Abp.BackgroundWorkers" Version="10.0.0" />

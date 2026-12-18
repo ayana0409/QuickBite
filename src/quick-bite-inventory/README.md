@@ -1,9 +1,9 @@
 # 📦 QuickBite Inventory Service
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 21" />
-  <img src="https://img.shields.io/badge/Spring_Boot-3.3.2-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot 3.3" />
-  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java" />
+  <img src="https://img.shields.io/badge/Spring_Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/Apache_Kafka-Spring_Kafka-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Kafka" />
   <img src="https://img.shields.io/badge/Optimistic_Locking-JPA_Concurrency-blue?style=for-the-badge" alt="Locking" />
 </p>
@@ -12,7 +12,7 @@
 
 ## 📌 Overview
 
-**QuickBite Inventory Service** manages SKU material stock, real-time inventory holds, race-condition prevention, and asynchronous stock compensation across the QuickBite platform. Built with **Java 21** and **Spring Boot 3.3.2**, the service eliminates overselling during peak checkout traffic using a robust **3-metric ledger** (`quantity`, `reservedQuantity`, `availableQuantity`).
+**QuickBite Inventory Service** manages SKU material stock, real-time inventory holds, race-condition prevention, and asynchronous stock compensation across the QuickBite platform. Built with **Java** and **Spring Boot**, the service eliminates overselling during peak checkout traffic using a robust **3-metric ledger** (`quantity`, `reservedQuantity`, `availableQuantity`).
 
 As a vital participant in the distributed checkout Saga, it coordinates with the Order Service through **Apache Kafka**, automatically reserving stock upon order placement, finalizing inventory deductions upon payment confirmation, and immediately releasing reserved items if downstream order processing aborts.
 
@@ -86,12 +86,12 @@ sequenceDiagram
 
 | Component | Technology | Description |
 |---|---|---|
-| **Language & Runtime** | `Java 21 (LTS)` | Virtual Threads & modern language constructs |
-| **Framework** | `Spring Boot 3.3.2` | Spring Web, Spring Data JPA, Spring Kafka |
-| **Database** | `PostgreSQL 16` (`org.postgresql:postgresql`) | Relational persistence for stock ledgers and outbox/inbox |
+| **Language & Runtime** | `Java (LTS)` | Virtual Threads & modern language constructs |
+| **Framework** | `Spring Boot` | Spring Web, Spring Data JPA, Spring Kafka |
+| **Database** | `PostgreSQL` (`org.postgresql:postgresql`) | Relational persistence for stock ledgers and outbox/inbox |
 | **Concurrency Control** | Optimistic Locking (`@Version`) | Zero thread blocking under high concurrent cart checkout |
 | **Event Broker** | `Spring Kafka` (`spring-kafka`) | Event-driven integration with Order & Catalog services |
-| **Documentation** | `SpringDoc OpenAPI 2.6.0` | Swagger UI (`/api/v1/swagger-ui.html`) |
+| **Documentation** | `SpringDoc OpenAPI` | Swagger UI (`/api/v1/swagger-ui.html`) |
 
 ---
 
@@ -197,9 +197,9 @@ springdoc:
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [Java 21 JDK](https://adoptium.net/)
-* [PostgreSQL 15+](https://www.postgresql.org/) (Database `quickbite_inventory`)
-* [Apache Kafka 2.11+](https://kafka.apache.org/)
+* [Java JDK](https://adoptium.net/)
+* [PostgreSQL](https://www.postgresql.org/) (Database `quickbite_inventory`)
+* [Apache Kafka](https://kafka.apache.org/)
 
 ### 1. Build and Run
 ```bash

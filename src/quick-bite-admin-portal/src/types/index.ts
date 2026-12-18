@@ -102,6 +102,27 @@ export interface Order {
   items: OrderItem[];
   deliveryAddress?: DeliveryAddressDetails | string;
   statusHistories?: OrderStatusHistory[];
+  completedAt?: string | null;
+  customerConfirmedAt?: string | null;
+  quickSignDocumentCode?: string | null;
+  billIssuedAt?: string | null;
+  billDownloadExpiresAt?: string | null;
+  isRefundable?: boolean;
+  refundDeadline?: string | null;
+  isBillEligible?: boolean;
+  billEligibleAt?: string | null;
+  isBillDownloadable?: boolean;
+  canConfirmReceipt?: boolean;
+}
+
+export interface OrderBillDto {
+  orderId: string;
+  orderCode: string;
+  documentId: string;
+  documentCode: string;
+  issuedAt: string;
+  downloadExpiresAt: string;
+  isDownloadable: boolean;
 }
 
 export interface ExtendedOrder extends Order {

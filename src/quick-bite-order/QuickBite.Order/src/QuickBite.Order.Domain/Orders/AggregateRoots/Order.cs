@@ -42,6 +42,18 @@ public class Order : FullAuditedAggregateRoot<Guid>
 
     public string? RefundFailureReason { get; private set; }
 
+    public DateTime? CompletedAt { get; private set; }
+
+    public DateTime? CustomerConfirmedAt { get; private set; }
+
+    public string? QuickSignDocumentId { get; private set; }
+
+    public string? QuickSignDocumentCode { get; private set; }
+
+    public DateTime? BillIssuedAt { get; private set; }
+
+    public DateTime? BillDownloadExpiresAt { get; private set; }
+
     private Order()
     {
         OrderCode = string.Empty;
@@ -209,9 +221,9 @@ public class Order : FullAuditedAggregateRoot<Guid>
     /// <summary>
     /// Transitions a completed order into Refunding state while waiting for Payment Service confirmation.
     /// </summary>
-    public void RequestRefund(string? reason = null)
+    public void RequestRefund(string? reason = null, DateTime? utcNow = null, TimeSpan? refundWindow = null)
     {
-        EnsureCanRefund();
+        EnsureCanRefund(utcNow, refundWindow);
 
         PaymentRefundStatus = "PENDING";
         RefundFailureReason = null;
@@ -278,13 +290,144 @@ public class Order : FullAuditedAggregateRoot<Guid>
         AddStatusHistory(Status, Status, $"Payment refund failed: {normalizedReason}");
     }
 
-    public void Refund(string? reason = null)
+    public void Refund(string? reason = null, DateTime? utcNow = null, TimeSpan? refundWindow = null)
     {
-        EnsureCanRefund();
+        EnsureCanRefund(utcNow, refundWindow);
 
         PaymentRefundStatus = "REFUNDED";
         RefundFailureReason = null;
         ChangeStatus(OrderStatus.Refunded, reason ?? "Order refunded");
+    }
+
+    /// <summary>
+    /// Resolves the effective UTC completion timestamp, falling back to status history or audit timestamps for legacy orders.
+    /// </summary>
+    public DateTime? GetEffectiveCompletedAt()
+    {
+        if (Status != OrderStatus.Completed)
+            return null;
+
+        if (CompletedAt.HasValue)
+            return CompletedAt.Value;
+
+        var historyTime = StatusHistories?
+            .Where(h => h.ToStatus == OrderStatus.Completed)
+            .OrderByDescending(h => h.ChangedAt)
+            .Select(h => (DateTime?)h.ChangedAt)
+            .FirstOrDefault();
+
+        if (historyTime.HasValue)
+            return historyTime.Value;
+
+        if (LastModificationTime.HasValue)
+            return LastModificationTime.Value;
+
+        return CreationTime != default ? CreationTime : null;
+    }
+
+    /// <summary>
+    /// Returns the UTC deadline until which a completed order may be refunded.
+    /// </summary>
+    public DateTime? GetRefundDeadline(TimeSpan refundWindow)
+    {
+        var completedAt = GetEffectiveCompletedAt();
+        return completedAt?.Add(refundWindow);
+    }
+
+    /// <summary>
+    /// Records customer receipt confirmation on a completed order, locking refunds and unlocking bill issuance immediately.
+    /// </summary>
+    public void ConfirmReceipt(DateTime? utcNow = null)
+    {
+        if (Status != OrderStatus.Completed)
+        {
+            throw new BusinessException(
+                code: OrderDomainErrorCodes.InvalidOrderStatus,
+                message: $"Cannot confirm receipt for order in status '{Status}'."
+            );
+        }
+
+        if (CustomerConfirmedAt.HasValue)
+            return;
+
+        CustomerConfirmedAt = utcNow ?? DateTime.UtcNow;
+        AddStatusHistory(Status, Status, "Customer confirmed order receipt", ChangedBy.Customer);
+    }
+
+    /// <summary>
+    /// Returns true if the order is completed and within the allowed refund window.
+    /// </summary>
+    public bool CanRefund(DateTime utcNow, TimeSpan refundWindow)
+    {
+        if (Status != OrderStatus.Completed || CustomerConfirmedAt.HasValue)
+            return false;
+
+        var deadline = GetRefundDeadline(refundWindow);
+        return deadline.HasValue && utcNow <= deadline.Value;
+    }
+
+    /// <summary>
+    /// Returns true if the customer can still confirm receipt of this completed order.
+    /// </summary>
+    public bool CanConfirmReceipt(DateTime utcNow, TimeSpan refundWindow)
+    {
+        return Status == OrderStatus.Completed
+            && !CustomerConfirmedAt.HasValue
+            && CanRefund(utcNow, refundWindow);
+    }
+
+    /// <summary>
+    /// Returns the UTC timestamp when the order becomes eligible for electronic bill issuance.
+    /// </summary>
+    public DateTime? GetBillEligibleAt(TimeSpan refundWindow)
+    {
+        if (CustomerConfirmedAt.HasValue)
+            return CustomerConfirmedAt.Value;
+
+        var completedAt = GetEffectiveCompletedAt();
+        return completedAt?.Add(refundWindow);
+    }
+
+    /// <summary>
+    /// Returns true if the order has been confirmed by the customer or completed for at least the refund cutoff window.
+    /// </summary>
+    public bool CanIssueBill(DateTime utcNow, TimeSpan refundWindow)
+    {
+        if (Status != OrderStatus.Completed)
+            return false;
+
+        if (CustomerConfirmedAt.HasValue)
+            return true;
+
+        var eligibleAt = GetBillEligibleAt(refundWindow);
+        return eligibleAt.HasValue && utcNow >= eligibleAt.Value;
+    }
+
+    /// <summary>
+    /// Records QuickSign electronic bill metadata on the order in an idempotent manner.
+    /// </summary>
+    public void MarkBillIssued(string? documentId, string documentCode, DateTime issuedAt, DateTime downloadExpiresAt)
+    {
+        Check.NotNullOrWhiteSpace(documentCode, nameof(documentCode));
+
+        // Preserve original issuance metadata if already recorded
+        if (!string.IsNullOrWhiteSpace(QuickSignDocumentCode))
+            return;
+
+        QuickSignDocumentId = string.IsNullOrWhiteSpace(documentId) ? null : documentId.Trim();
+        QuickSignDocumentCode = documentCode.Trim();
+        BillIssuedAt = issuedAt;
+        BillDownloadExpiresAt = downloadExpiresAt;
+    }
+
+    /// <summary>
+    /// Returns true if an electronic bill has been issued and is still within the download retention window.
+    /// </summary>
+    public bool CanDownloadBill(DateTime utcNow)
+    {
+        return (!string.IsNullOrWhiteSpace(QuickSignDocumentId) || !string.IsNullOrWhiteSpace(QuickSignDocumentCode))
+            && BillDownloadExpiresAt.HasValue
+            && utcNow <= BillDownloadExpiresAt.Value;
     }
 
     /// <summary>
@@ -365,6 +508,12 @@ public class Order : FullAuditedAggregateRoot<Guid>
         var oldStatus = Status;
         Status = newStatus;
         Version++;
+
+        if (newStatus == OrderStatus.Completed && CompletedAt == null)
+        {
+            CompletedAt = DateTime.UtcNow;
+        }
+
         AddStatusHistory(oldStatus, newStatus, note);
 
         // Automatically emit distributed ETO when status transitions (ABP Transactional Outbox)
@@ -423,7 +572,11 @@ public class Order : FullAuditedAggregateRoot<Guid>
         }).ToList();
     }
 
-    private void AddStatusHistory(OrderStatus? fromStatus, OrderStatus toStatus, string note)
+    private void AddStatusHistory(
+        OrderStatus? fromStatus,
+        OrderStatus toStatus,
+        string note,
+        ChangedBy changedBy = ChangedBy.System)
     {
         StatusHistories.Add(new OrderStatusHistory(
             Guid.NewGuid(),
@@ -431,7 +584,7 @@ public class Order : FullAuditedAggregateRoot<Guid>
             fromStatus,
             toStatus,
             note,
-            ChangedBy.System));
+            changedBy));
     }
 
     private void EnsureCanConfirm()
@@ -468,7 +621,7 @@ public class Order : FullAuditedAggregateRoot<Guid>
         }
     }
 
-    private void EnsureCanRefund()
+    private void EnsureCanRefund(DateTime? utcNow = null, TimeSpan? refundWindow = null)
     {
         var refundableStatuses = new[]
         {
@@ -479,8 +632,33 @@ public class Order : FullAuditedAggregateRoot<Guid>
         {
             throw new BusinessException(
                 code: OrderDomainErrorCodes.InvalidOrderStatus,
-                message: $"Không thể hoàn tiền đơn hàng ở trạng thái '{Status}'."
+                message: $"Cannot refund order in status '{Status}'."
             );
+        }
+
+        if (CustomerConfirmedAt.HasValue)
+        {
+            throw new BusinessException(
+                code: OrderDomainErrorCodes.OrderAlreadyConfirmedByCustomer,
+                message: "Order receipt has already been confirmed by the customer and cannot be refunded."
+            )
+            .WithData("CustomerConfirmedAt", CustomerConfirmedAt.Value);
+        }
+
+        var effectiveCompletedAt = GetEffectiveCompletedAt();
+        if (effectiveCompletedAt.HasValue)
+        {
+            var effectiveWindow = refundWindow ?? TimeSpan.FromHours(24);
+            var deadline = effectiveCompletedAt.Value.Add(effectiveWindow);
+            if ((utcNow ?? DateTime.UtcNow) > deadline)
+            {
+                throw new BusinessException(
+                    code: OrderDomainErrorCodes.RefundWindowExpired,
+                    message: "Refund window has expired for this completed order."
+                )
+                .WithData("CompletedAt", effectiveCompletedAt.Value)
+                .WithData("RefundDeadline", deadline);
+            }
         }
     }
 

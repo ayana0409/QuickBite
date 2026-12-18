@@ -1309,7 +1309,7 @@ Base path: `/api/payments` (hỗ trợ alias `/v1/payments`, `/payments`)
 ---
 
 #### `POST /api/app/order/{id}/refund`
-*Yêu cầu hoàn tiền.*
+*Yêu cầu hoàn tiền. Bị chặn nếu đơn hàng đã hoàn thành quá 24 giờ (`Order:000007`) hoặc khách hàng đã xác nhận nhận hàng (`Order:000012`).*
 **Params:** `id: UUID`
 
 **Request Body** *(optional)*:
@@ -1320,6 +1320,41 @@ Base path: `/api/payments` (hỗ trợ alias `/v1/payments`, `/payments`)
 ```
 
 **Response** `200`: `void`
+
+---
+
+#### `POST /api/app/order/{id}/confirm-receipt`
+*Khách hàng (chủ đơn) xác nhận đã nhận đúng sản phẩm khi đơn hàng ở trạng thái `Completed` (idempotent). Khóa hoàn tiền ngay lập tức và mở khóa xuất hóa đơn điện tử.*
+**Params:** `id: UUID`
+
+**Response** `200`: `OrderDto`
+
+---
+
+#### `POST /api/app/order/{id}/bill`
+*Xuất hóa đơn điện tử PDF có chữ ký số (Idempotent — gọi lại sẽ trả về metadata hiện có). Cho phép `Customer`, `Merchant` (chủ nhà hàng) hoặc `Admin` khi đơn đã `Completed` quá 24 giờ hoặc đã được khách hàng xác nhận nhận hàng.*
+**Params:** `id: UUID`
+
+**Response** `200`:
+```json
+{
+  "orderId": "UUID",
+  "orderCode": "QB-20261218-1234",
+  "documentId": "UUID (hoặc chuỗi rỗng nếu chưa có)",
+  "documentCode": "DOC-2026-XXXXXXXX",
+  "issuedAt": "2026-12-18T05:33:53Z",
+  "downloadExpiresAt": "2027-02-18T05:33:53Z",
+  "isDownloadable": true
+}
+```
+
+---
+
+#### `GET /api/app/order/{id}/bill/download`
+*Tải file PDF hóa đơn điện tử đã ký (hiệu lực tải lại trong vòng 2 tháng kể từ `billIssuedAt`). Trả về kèm các header `Content-Disposition`, `X-Document-Code`, `X-Document-Id`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`; API Gateway proxy ở chế độ `arraybuffer`.*
+**Params:** `id: UUID`
+
+**Response** `200`: `application/pdf` (binary stream)
 
 ---
 
@@ -1801,7 +1836,7 @@ grant_type=client_credentials&client_id=quickbite_wallet_service&client_secret=<
 
 ---
 
-## 4. Order Service (`quick-bite-order` — .NET 10 ABP Framework)
+## 4. Order Service (`quick-bite-order` — .NET ABP Framework)
 
 ### 📁 Order App Service — `/api/app/order`
 

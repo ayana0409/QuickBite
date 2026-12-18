@@ -32,4 +32,26 @@ public class OrderDto
     public List<OrderStatusHistoryDto> StatusHistories { get; set; } = [];
 
     public DateTime CreationTime { get; set; }
+
+    public DateTime? CompletedAt { get; set; }
+
+    public DateTime? CustomerConfirmedAt { get; set; }
+
+    public string? QuickSignDocumentCode { get; set; }
+
+    public DateTime? BillIssuedAt { get; set; }
+
+    public DateTime? BillDownloadExpiresAt { get; set; }
+
+    public bool IsRefundable { get; set; }
+
+    public DateTime? RefundDeadline { get; set; }
+
+    public bool IsBillEligible { get; set; }
+
+    public DateTime? BillEligibleAt { get; set; }
+
+    public bool IsBillDownloadable { get; set; }
+
+    public bool CanConfirmReceipt { get; set; }
 }

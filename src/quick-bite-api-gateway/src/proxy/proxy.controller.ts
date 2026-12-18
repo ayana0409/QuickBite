@@ -377,6 +377,10 @@ export class ProxyController {
 
     const isMultipart = (req.headers['content-type'] || '').toLowerCase().includes('multipart');
     const requestData = isMultipart ? req : req.body;
+    const isBinaryResponse =
+      targetConfigKey === 'ORDER_URL' && this.isBillDownloadRoute(formattedPath);
+    const isBillOperation =
+      targetConfigKey === 'ORDER_URL' && this.isBillRoute(formattedPath);
 
     // Strip client-spoofable identity headers before forwarding to Payment Service (JWT sub is the source of truth)
     const forwardHeaders: Record<string, any> = {
@@ -390,7 +394,7 @@ export class ProxyController {
       delete forwardHeaders['x-forwarded-user'];
     }
 
-    const maxAttempts = isMultipart ? 1 : 3; // Do not retry streamed multipart requests as the stream is consumed
+    const maxAttempts = isMultipart || isBillOperation ? 1 : 3; // Do not retry streamed multipart or bill operations
     let lastResponse: any = null;
     let lastError: any = null;
 
@@ -405,7 +409,8 @@ export class ProxyController {
             maxContentLength: Infinity,
             headers: forwardHeaders,
             validateStatus: () => true, // Accept all status codes to inspect Render 502/503 HTML
-            timeout: isMultipart ? 60000 : 15000,
+            timeout: isMultipart || isBillOperation ? 60000 : 15000,
+            ...(isBinaryResponse ? { responseType: 'arraybuffer' as const } : {}),
           }),
         );
 
@@ -413,8 +418,7 @@ export class ProxyController {
         lastResponse = response;
         const isHtml502 =
           (response.status === 502 || response.status === 503) &&
-          typeof response.data === 'string' &&
-          response.data.includes('<!DOCTYPE html>');
+          this.containsHtmlDoctype(response.data);
 
         // If downstream returned Render 502/503 HTML (Cold Start in progress), retry to wait for container startup
         if (isHtml502) {
@@ -447,7 +451,10 @@ export class ProxyController {
           await this.invalidateCatalogCache(req);
         }
 
-        res.status(response.status).set(this.sanitizeResponseHeaders(response.headers)).send(response.data);
+        res
+          .status(response.status)
+          .set(this.sanitizeResponseHeaders(response.headers))
+          .send(this.toResponsePayload(response.data, isBinaryResponse));
         return;
       } catch (error: any) {
         lastError = error;
@@ -468,7 +475,10 @@ export class ProxyController {
     );
 
     if (lastResponse) {
-      res.status(lastResponse.status).set(this.sanitizeResponseHeaders(lastResponse.headers)).send(lastResponse.data);
+      res
+        .status(lastResponse.status)
+        .set(this.sanitizeResponseHeaders(lastResponse.headers))
+        .send(this.toResponsePayload(lastResponse.data, isBinaryResponse));
     } else {
       res.status(502).json({
         statusCode: 502,
@@ -501,5 +511,44 @@ export class ProxyController {
       }
     }
     return sanitized;
+  }
+
+  private isBillDownloadRoute(path: string): boolean {
+    return /\/bill\/download(?:\?|$)/i.test(path);
+  }
+
+  private isBillRoute(path: string): boolean {
+    return /\/bill(?:\/download)?(?:\?|$)/i.test(path);
+  }
+
+  private containsHtmlDoctype(data: unknown): boolean {
+    if (typeof data === 'string') {
+      return data.includes('<!DOCTYPE html>');
+    }
+    if (Buffer.isBuffer(data)) {
+      return data.subarray(0, 512).toString('utf8').includes('<!DOCTYPE html>');
+    }
+    if (data instanceof ArrayBuffer) {
+      return Buffer.from(data, 0, Math.min(data.byteLength, 512))
+        .toString('utf8')
+        .includes('<!DOCTYPE html>');
+    }
+    return false;
+  }
+
+  private toResponsePayload(data: unknown, isBinaryResponse: boolean): any {
+    if (!isBinaryResponse || data == null) {
+      return data;
+    }
+    if (Buffer.isBuffer(data)) {
+      return data;
+    }
+    if (data instanceof ArrayBuffer) {
+      return Buffer.from(data);
+    }
+    if (ArrayBuffer.isView(data)) {
+      return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    }
+    return data;
   }
 }

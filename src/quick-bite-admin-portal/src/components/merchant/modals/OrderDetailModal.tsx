@@ -14,9 +14,10 @@ import {
   Utensils,
   Truck,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Order, DeliveryAddressDetails } from '../../../types';
 import { StatusBadge } from '../../common/StatusBadge';
+import { OrderElectronicBillCard } from '../../common/OrderElectronicBillCard';
 import { orderService } from '../../../services/orderService';
 
 interface OrderDetailModalProps {
@@ -42,6 +43,8 @@ export default function OrderDetailModal({
   onCompleteOrder,
   isActionLoading = false,
 }: OrderDetailModalProps) {
+  const queryClient = useQueryClient();
+
   // Fetch full order details when modal opens
   const { data: orderDetail, isLoading, isError } = useQuery({
     queryKey: ['merchant-order-detail', orderSummary?.id],
@@ -264,6 +267,16 @@ export default function OrderDetailModal({
               </span>
             </div>
           </div>
+
+          {/* Electronic Bill Section */}
+          <OrderElectronicBillCard
+            order={order}
+            variant="adaptive"
+            onBillIssued={() => {
+              queryClient.invalidateQueries({ queryKey: ['merchant-order-detail', order.id] });
+              queryClient.invalidateQueries({ queryKey: ['merchant-orders'] });
+            }}
+          />
         </div>
 
         {/* Modal Action Footer */}

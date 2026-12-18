@@ -1,6 +1,7 @@
 import axiosClient from './axiosClient';
 import type {
   Order,
+  OrderBillDto,
   OrderStatus,
   MerchantOrdersParams,
   OrderPaginatedData,
@@ -154,5 +155,51 @@ export const orderService = {
       reason,
     });
     return unwrapData<any>(res);
+  },
+
+  /**
+   * Issue (or retrieve idempotently) the electronic PDF bill for a completed order (> 24h).
+   */
+  async issueOrderBill(orderId: string): Promise<OrderBillDto> {
+    const res: any = await axiosClient.post(
+      `/order/order/${orderId}/bill`,
+      {},
+      {
+        headers: {
+          'Accept-Language': 'vi',
+        },
+      }
+    );
+    const bill = unwrapData<OrderBillDto>(res);
+    if (!bill) {
+      throw new Error('Không thể xuất hóa đơn điện tử');
+    }
+    return bill;
+  },
+
+  /**
+   * Download the signed PDF electronic bill as a browser file download.
+   */
+  async downloadOrderBill(orderId: string, orderCode?: string): Promise<void> {
+    const res: any = await axiosClient.get(`/order/order/${orderId}/bill/download`, {
+      responseType: 'blob',
+      headers: {
+        Accept: 'application/pdf',
+        'Accept-Language': 'vi',
+      },
+    });
+
+    const blob =
+      res instanceof Blob ? res : new Blob([res], { type: 'application/pdf' });
+    const fileName = `QuickBite_Bill_${orderCode || orderId}.pdf`;
+
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(objectUrl);
   },
 };

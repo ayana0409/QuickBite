@@ -1,12 +1,12 @@
 # 🍔 QuickBite — Polyglot Microservices Food Delivery Platform
 
 <p align="center">
-  <img src="https://img.shields.io/badge/.NET_10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET" />
-  <img src="https://img.shields.io/badge/ABP_Framework_10-002D62?style=for-the-badge&logo=csharp&logoColor=white" alt="ABP" />
-  <img src="https://img.shields.io/badge/Spring_Boot_3.3-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot" />
-  <img src="https://img.shields.io/badge/NestJS_11-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS" />
-  <img src="https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
-  <img src="https://img.shields.io/badge/React_19_%2F_Vite_8-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React" />
+  <img src="https://img.shields.io/badge/.NET-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET" />
+  <img src="https://img.shields.io/badge/ABP_Framework-002D62?style=for-the-badge&logo=csharp&logoColor=white" alt="ABP" />
+  <img src="https://img.shields.io/badge/Spring_Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot" />
+  <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS" />
+  <img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/React_%2F_Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React" />
   <img src="https://img.shields.io/badge/Apache_Kafka-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Kafka" />
   <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
@@ -31,14 +31,14 @@ Rather than forcing a single language across diverse business capabilities, tech
 
 | Technology Stack | Core Strength | Assigned Domain & Services | Database | Rationale |
 |---|---|---|---|---|
-| **C# / .NET 10 (ABP Framework)** | Robust DDD building blocks, OpenIddict OIDC | **Identity Service** | PostgreSQL | Centralized identity authority, multi-tenancy, OAuth2/OIDC token issuance. |
-| **C# / .NET 10 (ABP Framework)** | MassTransit State Machine, resilient outbox/inbox | **Order Service** | **MySQL** | High-performance transactional ACID storage, complex state machine orchestration for the order lifecycle. |
-| **Java 21 / Spring Boot 3.3** | JVM financial ecosystem, Hexagonal Architecture | **Payment Service** | PostgreSQL | Strict financial transactions, compensation rollbacks, and mock sandbox payment gateway. |
-| **Java 21 / Spring Boot 3.3** | High-throughput inventory hold, Outbox/Inbox ledger | **Inventory Service** | PostgreSQL | High-contention stock reservation with race-condition prevention and automated release on failure. |
-| **Node.js / NestJS 11** | Non-blocking asynchronous I/O, dynamic JSON handling | **Catalog Service** | PostgreSQL | Fast menu searches, flexible JSONB requests workflow, and verified reviews. |
-| **Node.js / NestJS 11** | Edge routing, Rate Limiting, 3-tier dynamic config | **API Gateway (BFF)** | Redis + MongoDB | Unified entry point, JWKS validation at edge, throttler, and BFF aggregation for admin/merchant. |
-| **Next.js 16 + React 19** | SSR, Leaflet GPS Tracking, Tailwind v4, Zustand | **Customer Web App** | - | Lightning-fast storefront, SEO optimization, and live delivery map tracking. |
-| **React 19 + Vite 8** | Instant HMR, TanStack Query 5, Recharts 3 | **Admin & Merchant Portal** | - | Highly responsive operations dashboard, menu designer, live order triage, and analytics. |
+| **C# / .NET (ABP Framework)** | Robust DDD building blocks, OpenIddict OIDC | **Identity Service** | PostgreSQL | Centralized identity authority, multi-tenancy, OAuth2/OIDC token issuance. |
+| **C# / .NET (ABP Framework)** | MassTransit State Machine, resilient outbox/inbox | **Order Service** | **MySQL** | High-performance transactional ACID storage, complex state machine orchestration for the order lifecycle. |
+| **Java / Spring Boot** | JVM financial ecosystem, Hexagonal Architecture | **Payment Service** | PostgreSQL | Strict financial transactions, compensation rollbacks, and mock sandbox payment gateway. |
+| **Java / Spring Boot** | High-throughput inventory hold, Outbox/Inbox ledger | **Inventory Service** | PostgreSQL | High-contention stock reservation with race-condition prevention and automated release on failure. |
+| **Node.js / NestJS** | Non-blocking asynchronous I/O, dynamic JSON handling | **Catalog Service** | PostgreSQL | Fast menu searches, flexible JSONB requests workflow, and verified reviews. |
+| **Node.js / NestJS** | Edge routing, Rate Limiting, 3-tier dynamic config | **API Gateway (BFF)** | Redis + MongoDB | Unified entry point, JWKS validation at edge, throttler, and BFF aggregation for admin/merchant. |
+| **Next.js + React** | SSR, Leaflet GPS Tracking, Tailwind, Zustand | **Customer Web App** | - | Lightning-fast storefront, SEO optimization, and live delivery map tracking. |
+| **React + Vite** | Instant HMR, TanStack Query, Recharts | **Admin & Merchant Portal** | - | Highly responsive operations dashboard, menu designer, live order triage, and analytics. |
 
 ---
 
@@ -47,20 +47,20 @@ Rather than forcing a single language across diverse business capabilities, tech
 ```mermaid
 flowchart TB
     subgraph Clients["Client Layer"]
-        CW["Customer Web\n(Next.js 16 SSR + Leaflet)"]
-        AP["Admin / Merchant Portal\n(React 19 + Vite 8 + TanStack Query)"]
+        CW["Customer Web\n(Next.js SSR + Leaflet)"]
+        AP["Admin / Merchant Portal\n(React + Vite + TanStack Query)"]
     end
 
     subgraph Edge["Edge Layer (BFF)"]
-        GW["API Gateway\n(NestJS 11 + Throttler + JWKS Auth + Dynamic Config)"]
+        GW["API Gateway\n(NestJS + Throttler + JWKS Auth + Dynamic Config)"]
     end
 
     subgraph CoreServices["Polyglot Microservices"]
-        IS["Identity Service\n(.NET 10 / ABP / OpenIddict)"]
-        OS["Order Service\n(.NET 10 / ABP / MassTransit Saga)"]
-        CS["Catalog Service\n(NestJS 11 / TypeORM / JSONB)"]
-        PS["Payment Service\n(Spring Boot 3.3 / Hexagonal)"]
-        IV["Inventory Service\n(Spring Boot 3.3 / Outbox-Inbox)"]
+        IS["Identity Service\n(.NET / ABP / OpenIddict)"]
+        OS["Order Service\n(.NET / ABP / MassTransit Saga)"]
+        CS["Catalog Service\n(NestJS / TypeORM / JSONB)"]
+        PS["Payment Service\n(Spring Boot / Hexagonal)"]
+        IV["Inventory Service\n(Spring Boot / Outbox-Inbox)"]
     end
 
     subgraph MessageBus["Event Streaming Backbone"]
@@ -152,58 +152,62 @@ sequenceDiagram
 
 ```
 QuickBite/
+├── docs/                        # Architecture, database design, API endpoints & service guides
 ├── src/
-│   ├── quick-bite-identity/       # IAM, RBAC, OAuth2/OIDC, Multi-tenancy (.NET 10 / ABP 10 / PostgreSQL)
-│   ├── quick-bite-order/          # Order lifecycle, Saga Orchestrator (.NET 10 / ABP 10 / MassTransit / MySQL)
-│   ├── quick-bite-payment/        # Payment processing, Hexagonal Ports & Adapters (Spring Boot 3.3 / PostgreSQL)
-│   ├── quick-bite-inventory/      # Stock reservation, Outbox/Inbox ledger (Spring Boot 3.3 / PostgreSQL)
-│   ├── quick-bite-catalog/        # Restaurants, Food Items, Dynamic Request JSONB (NestJS 11 / PostgreSQL)
-│   ├── quick-bite-api-gateway/    # Unified Edge Gateway, JWKS validation, Rate Limiting (NestJS 11 / Redis & Mongo)
-│   ├── quick-bite-customer-web/   # Customer Portal, SSR, Leaflet GPS Tracking (Next.js 16 / React 19)
-│   └── quick-bite-admin-portal/   # Merchant/Admin Operations Dashboard (React 19 / Vite 8 / TanStack Query 5)
+│   ├── quick-bite-identity/       # IAM, RBAC, OAuth2/OIDC, Multi-tenancy (.NET / ABP / PostgreSQL)
+│   ├── quick-bite-order/          # Order lifecycle, Saga Orchestrator (.NET / ABP / MassTransit / MySQL)
+│   ├── quick-bite-payment/        # Payment processing, Hexagonal Ports & Adapters (Spring Boot / PostgreSQL)
+│   ├── quick-bite-inventory/      # Stock reservation, Outbox/Inbox ledger (Spring Boot / PostgreSQL)
+│   ├── quick-bite-catalog/        # Restaurants, Food Items, Dynamic Request JSONB (NestJS / PostgreSQL)
+│   ├── quick-bite-api-gateway/    # Unified Edge Gateway, JWKS validation, Rate Limiting (NestJS / Redis & Mongo)
+│   ├── quick-bite-customer-web/   # Customer Portal, SSR, Leaflet GPS Tracking (Next.js / React)
+│   └── quick-bite-admin-portal/   # Merchant/Admin Operations Dashboard (React / Vite / TanStack Query)
 ```
 
-### 1. Identity Service (`.NET 10` / `ABP Framework 10` / `PostgreSQL`)
+### 1. Identity Service (`.NET` / `ABP Framework` / `PostgreSQL`)
 * **Core Role:** Centralized authentication authority and IAM provider.
-* **Security & Tokens:** Integrated **OpenIddict 7.2** implementing OAuth2 / OpenID Connect (OIDC), issuance of signed RS256 JWT tokens, JWKS discovery endpoint (`/.well-known/jwks.json`).
+* **Security & Tokens:** Integrated **OpenIddict** implementing OAuth2 / OpenID Connect (OIDC), issuance of signed RS256 JWT tokens, JWKS discovery endpoint (`/.well-known/jwks.json`).
 * **Key Features:** Multi-tenancy isolation, fine-grained Role-Based Access Control (RBAC), Redis-cached permission checks.
 
-### 2. Order Service (`.NET 10` / `ABP Framework 10` / `MySQL`)
+### 2. Order Service (`.NET` / `ABP Framework` / `MySQL`)
 * **Core Role:** Core business aggregate and distributed **Saga Orchestrator**.
-* **Storage:** Dedicated **MySQL** database (`Volo.Abp.EntityFrameworkCore.MySQL 10.0.0`).
+* **Storage:** Dedicated **MySQL** database (`Volo.Abp.EntityFrameworkCore.MySQL`).
 * **Domain Model:** DDD Aggregate Root (`Order`), Entities (`OrderItem`), Value Objects (`Money`, `Address`, `OrderStatus`).
 * **Saga Engine:** MassTransit State Machine managing complex asynchronous transitions: `Pending` ➔ `WaitingStock` ➔ `WaitingPayment` ➔ `Confirmed` ➔ `Delivering` ➔ `Completed` (with automatic compensation on failure).
 * **Reliability:** Background workers (`InboxCleanupWorker`) and Outbox/Inbox tables for at-least-once Kafka event processing.
+* **Electronic Billing & Refund Policy:** Generates Vietnamese A4 PDF receipts with `QuestPDF` (`Lato` font), signs them via `QuickSign` PAdES (`X-API-Key`), enforces a 24-hour post-completion refund cutoff (or early customer receipt confirmation), and supports 2-month PDF re-downloads without storing binaries locally.
 
-### 3. Payment Service (`Java 21` / `Spring Boot 3.3` / `PostgreSQL`)
+### 3. Payment Service (`Java` / `Spring Boot` / `PostgreSQL`)
 * **Core Role:** Secure transaction processing, payment authorization, and settlement.
 * **Hexagonal Architecture:** Strict separation between core Domain, Use Cases, Ports (`PaymentGatewayPort`), and Adapters (`MockPaymentAdapter`, `KafkaConsumer`, `JPA Repository`).
 * **Mock Sandbox Gateway:** Integrated simulation interface allowing end-to-end demonstration of success/failure authorization scenarios.
 
-### 4. Inventory Service (`Java 21` / `Spring Boot 3.3` / `PostgreSQL`)
+### 4. Inventory Service (`Java` / `Spring Boot` / `PostgreSQL`)
 * **Core Role:** Material & SKU stock management and transactional holds.
 * **Concurrency Guard:** JPA `@Version` **Optimistic Locking** ensuring zero over-selling during peak concurrent orders.
 * **Compensation Support:** Handles `stock.release` triggers to automatically restock items when upstream order phases abort.
 
-### 5. Catalog Service (`NestJS 11` / `TypeORM` / `PostgreSQL`)
+### 5. Catalog Service (`NestJS` / `TypeORM` / `PostgreSQL`)
 * **Core Role:** Restaurant profiles, categories, food items, modifiers, and verified review aggregations.
 * **Generic Request Processing (JSONB):** Flexible review and registration workflows (`catalog_requests`) with ACID transactions for auto-onboarding approved restaurant merchants.
 * **Anti-Spam Controls:** Compound unique indices `(orderId, foodItemId)` to enforce authentic, non-duplicate review submissions.
 
-### 6. API Gateway / BFF (`NestJS 11` / `Redis` & `MongoDB`)
+### 6. API Gateway / BFF (`NestJS` / `Redis` & `MongoDB`)
 * **Core Role:** Single entry-point, edge authorization, aggregation, and request routing.
 * **Edge Functions:** In-flight JWT/JWKS verification, `@nestjs/throttler` rate limiting, distributed correlation tracing (`x-correlation-id`), response shape normalization.
 * **Resilient Dynamic Config:** 3-tier fallback configuration engine (`Redis Cache` ➔ `MongoDB Dynamic Config` ➔ `.env Local Fallback`).
 * **System Wake-up / Cold-Start Trigger:** Fan-out health probe endpoint (`GET /api/system/health/wake-up`) designed for serverless or free-tier sleep cycles.
+* **Binary PDF Proxying:** Passthrough `arraybuffer` streaming for `/bill/download` (preserving `Content-Disposition` and `X-Document-Code`), with `60s` timeout and no duplicate retries on `/bill`.
 
-### 7. Customer Web App (`Next.js 16` / `React 19`)
+### 7. Customer Web App (`Next.js` / `React`)
 * **Core Role:** Public-facing e-commerce storefront.
 * **Performance & SEO:** React Server Components (RSC) for instantaneous server rendering and optimized open-graph indexing.
-* **Live GPS Tracking:** Leaflet 1.9 & React Leaflet 5 for interactive delivery route tracking on order detail pages (`/order/[orderId]`).
+* **Live GPS Tracking:** Leaflet & React Leaflet for interactive delivery route tracking on order detail pages (`/order/[orderId]`).
+* **Post-Delivery & Electronic Billing:** Supports early "Confirm Receipt" within 24h, automatically hides refund actions after cutoff/confirmation, and provides on-demand electronic PDF receipt issuance and download on `/order/[orderId]`.
 
-### 8. Admin & Merchant Portal (`React 19` / `Vite 8` / `TanStack Query 5`)
+### 8. Admin & Merchant Portal (`React` / `Vite` / `TanStack Query`)
 * **Core Role:** Internal merchant POS and administration control center.
-* **Capabilities:** Real-time order triage, menu designer, inventory adjustments, dynamic request approvals, and analytical revenue dashboards using Recharts 3.
+* **Capabilities:** Real-time order triage, menu designer, inventory adjustments, dynamic request approvals, on-demand electronic bill issuance/download (`OrderElectronicBillCard`) in Admin & Merchant order detail views, and analytical revenue dashboards using Recharts.
 * **Resilient Client:** Axios Interceptor with automatic queue management for silent token refreshes.
 
 ---
@@ -287,9 +291,9 @@ In cloud environments with sleep/scale-to-zero tiers, the frontend integrates a 
 
 ### Prerequisites
 * **Docker & Docker Compose** (v24+)
-* **.NET 10 / 9 SDK**
-* **Java 21 JDK** & **Maven 3.9+**
-* **Node.js 20+** & **npm**
+* **.NET SDK**
+* **Java JDK** & **Maven**
+* **Node.js** & **npm**
 
 ### 1. Clone & Setup Infrastructure
 ```bash
@@ -309,11 +313,11 @@ cd src/quick-bite-api-gateway && npm install && npm run start:dev
 # Terminal 2 - Catalog Service (NestJS - Port 3000)
 cd src/quick-bite-catalog && npm install && npm run start:dev
 
-# Terminal 3 - Identity Service (.NET 10 - Port 44391)
+# Terminal 3 - Identity Service (.NET - Port 44391)
 cd src/quick-bite-identity/QuickBite.Identity/src/QuickBite.Identity.HttpApi.Host
 dotnet run
 
-# Terminal 4 - Order Service (.NET 10 - Port 44386)
+# Terminal 4 - Order Service (.NET - Port 44386)
 cd src/quick-bite-order/QuickBite.Order/src/QuickBite.Order.HttpApi.Host
 dotnet run
 
@@ -326,11 +330,11 @@ cd src/quick-bite-inventory && ./mvnw spring-boot:run
 
 ### 3. Run Frontend Applications
 ```bash
-# Terminal 7 - Customer Web (Next.js 16 - Port 3002)
+# Terminal 7 - Customer Web (Next.js - Port 3002)
 cd src/quick-bite-customer-web && npm install && npm run dev
 # -> Runs at http://localhost:3002
 
-# Terminal 8 - Admin / Merchant Portal (React 19 + Vite 8 - Port 5173)
+# Terminal 8 - Admin / Merchant Portal (React + Vite - Port 5173)
 cd src/quick-bite-admin-portal && npm install && npm run dev
 # -> Runs at http://localhost:5173
 ```
@@ -345,6 +349,16 @@ cd src/quick-bite-admin-portal && npm install && npm run dev
 | **Circuit Breakers & Retry** | Resilience4j (Spring Boot) & Polly (.NET) with Dead-Letter Topic (DLQ) routing for unprocessable events. |
 | **Centralized Logging** | Serilog (.NET), Winston (NestJS), and Logback (Spring Boot) with structured JSON outputs. |
 | **Authentication & AuthZ** | Asymmetric RS256 JWT validation using Identity Service JWKS endpoint at Edge Gateway. |
+
+---
+
+## 📚 Documentation
+
+All detailed architecture, design, API, and service guides live in [`./docs`](./docs):
+
+- **Architecture & Database**: [System Overview](./docs/document.md), [Frontend Architecture](./docs/document-fe.md), [Database Design](./docs/quickbite-database-design.md), [SSO Integration Guide](./docs/quickbite-sso-integration-guide.md)
+- **API & Feature Design**: [API Endpoints Summary](./docs/endpoints_summary.md), [Electronic Bill & 24h Refund Design](./docs/order-electronic-bill-quicksign-design.md)
+- **Service & App Guides**: [Identity & Order (.NET / ABP)](./docs/identity-order-abp-guide.md), [Payment & Inventory (Spring Boot)](./docs/payment-inventory-springboot-guide.md), [Catalog & API Gateway (NestJS)](./docs/catalog-notification-gateway-nestjs-guide.md), [Customer Web (Next.js)](./docs/user-page-guide.md), [Admin & Merchant Portal (React / Vite)](./docs/admin-page-guide.md)
 
 ---
 

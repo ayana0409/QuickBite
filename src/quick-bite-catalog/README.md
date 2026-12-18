@@ -1,9 +1,9 @@
 # 🍔 QuickBite Catalog Service
 
 <p align="center">
-  <img src="https://img.shields.io/badge/NestJS-11.0.1-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS 11" />
-  <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/TypeORM-1.1.0-FE0808?style=for-the-badge&logo=typeorm&logoColor=white" alt="TypeORM" />
+  <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS" />
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/TypeORM-FE0808?style=for-the-badge&logo=typeorm&logoColor=white" alt="TypeORM" />
   <img src="https://img.shields.io/badge/PostgreSQL-JSONB-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/Apache_Kafka-KafkaJS-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Kafka" />
   <img src="https://img.shields.io/badge/JWKS-RS256-green?style=for-the-badge" alt="JWKS" />
@@ -13,7 +13,7 @@
 
 ## 📌 Overview
 
-**QuickBite Catalog Service** powers the restaurant discovery, menu presentation, partner onboarding, and customer feedback ecosystem of QuickBite. Built with **NestJS 11** and **TypeORM**, it leverages **PostgreSQL** with native `JSONB` and array columns for dynamic item customization (variants & toppings) and spatial `Point` types for geospatial coordinates.
+**QuickBite Catalog Service** powers the restaurant discovery, menu presentation, partner onboarding, and customer feedback ecosystem of QuickBite. Built with **NestJS** and **TypeORM**, it leverages **PostgreSQL** with native `JSONB` and array columns for dynamic item customization (variants & toppings) and spatial `Point` types for geospatial coordinates.
 
 The service features an automated **Generic Request Center** for merchant onboarding with ACID transactions, a spam-resistant **Review Engine** with compound uniqueness constraints, and real-time Kafka event publishing to synchronize food metadata across the Order and Inventory services.
 
@@ -87,14 +87,14 @@ erDiagram
 
 | Component | Technology | Description |
 |---|---|---|
-| **Framework** | `NestJS 11.0.1` (`@nestjs/core`, `@nestjs/common`) | Modular Node.js enterprise framework |
-| **Language** | `TypeScript 5.7` | Type-safe backend development |
-| **Database & ORM** | `PostgreSQL 16` (`pg 8.22`), `TypeORM 1.1.0` | ORM supporting native JSONB & Arrays |
-| **Security & Auth** | `passport-jwt 4.0.1`, `jwks-rsa 4.1.0` | Asymmetric RS256 signature verification |
-| **Message Broker** | `KafkaJS 2.2.4` | High-performance Kafka client for Node.js |
-| **Image Processing** | `sharp 0.33.5` | High-performance image resizing & WebP compression |
-| **Cloud Storage** | `cloudinary 2.5.1` | Cloud image storage SDK with stream upload |
-| **API Documentation** | `@nestjs/swagger 11.0.3` | OpenAPI 3.0 specification & Swagger UI |
+| **Framework** | `NestJS` (`@nestjs/core`, `@nestjs/common`) | Modular Node.js enterprise framework |
+| **Language** | `TypeScript` | Type-safe backend development |
+| **Database & ORM** | `PostgreSQL` (`pg`), `TypeORM` | ORM supporting native JSONB & Arrays |
+| **Security & Auth** | `passport-jwt`, `jwks-rsa` | Asymmetric RS256 signature verification |
+| **Message Broker** | `KafkaJS` | High-performance Kafka client for Node.js |
+| **Image Processing** | `sharp` | High-performance image resizing & WebP compression |
+| **Cloud Storage** | `cloudinary` | Cloud image storage SDK with stream upload |
+| **API Documentation** | `@nestjs/swagger` | OpenAPI 3.0 specification & Swagger UI |
 
 ---
 
@@ -212,9 +212,9 @@ KAFKA_CLIENT_ID=quickbite-catalog-service
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [Node.js 20.11+ LTS](https://nodejs.org/)
-* [PostgreSQL 15+](https://www.postgresql.org/) (Database `quickbite_catalog`)
-* [Apache Kafka 2.11+](https://kafka.apache.org/)
+* [Node.js LTS](https://nodejs.org/)
+* [PostgreSQL](https://www.postgresql.org/) (Database `quickbite_catalog`)
+* [Apache Kafka](https://kafka.apache.org/)
 
 ### 1. Installation
 ```bash

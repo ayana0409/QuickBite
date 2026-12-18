@@ -1,10 +1,10 @@
 # 💳 QuickBite Payment Service
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 21" />
-  <img src="https://img.shields.io/badge/Spring_Boot-3.3.2-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot 3.3" />
+  <img src="https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java" />
+  <img src="https://img.shields.io/badge/Spring_Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot" />
   <img src="https://img.shields.io/badge/Hexagonal_Architecture-Ports_%26_Adapters-00599C?style=for-the-badge&logoColor=white" alt="Hexagonal" />
-  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/Apache_Kafka-Spring_Kafka-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Kafka" />
 </p>
 
@@ -12,7 +12,7 @@
 
 ## 📌 Overview
 
-**QuickBite Payment Service** handles financial transaction processing, payment gateway integration, sandbox simulation, and distributed saga compensation. Engineered with **Java 21** and **Spring Boot 3.3.2**, the service strictly adopts **Hexagonal (Ports & Adapters) Architecture** to decouple core domain logic from external payment providers and messaging infrastructures.
+**QuickBite Payment Service** handles financial transaction processing, payment gateway integration, sandbox simulation, and distributed saga compensation. Engineered with **Java** and **Spring Boot**, the service strictly adopts **Hexagonal (Ports & Adapters) Architecture** to decouple core domain logic from external payment providers and messaging infrastructures.
 
 The service participates in the distributed checkout Saga coordinated by the Order Service via **Apache Kafka**, supporting real-time payment authorization, automated refunds/voids on failure, and **Transactional Outbox / Inbox** ledgers for zero dual-write anomalies.
 
@@ -101,11 +101,11 @@ sequenceDiagram
 
 | Component | Technology | Description |
 |---|---|---|
-| **Language & Runtime** | `Java 21 (LTS)` | Modern JVM features (Virtual Threads, Records, Pattern Matching) |
-| **Framework** | `Spring Boot 3.3.2` | Enterprise application foundation |
-| **Persistence** | `Spring Data JPA`, `Hibernate 6`, `PostgreSQL Driver` | Transactional relational mapping |
+| **Language & Runtime** | `Java (LTS)` | Modern JVM features (Virtual Threads, Records, Pattern Matching) |
+| **Framework** | `Spring Boot` | Enterprise application foundation |
+| **Persistence** | `Spring Data JPA`, `Hibernate`, `PostgreSQL Driver` | Transactional relational mapping |
 | **Messaging** | `Spring Kafka` (`spring-kafka 3.2.x`) | Event streaming consumer & producer |
-| **API Documentation** | `SpringDoc OpenAPI 2.6.0` | Interactive Swagger UI (`/v1/swagger-ui.html`) |
+| **API Documentation** | `SpringDoc OpenAPI` | Interactive Swagger UI (`/v1/swagger-ui.html`) |
 | **Utilities** | `Lombok`, `MapStruct` | Boilerplate reduction and DTO mapping |
 
 ---
@@ -222,9 +222,9 @@ springdoc:
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [Java 21 JDK (Amazon Corretto, Temurin, or Oracle)](https://adoptium.net/)
-* [PostgreSQL 15+](https://www.postgresql.org/) (Database `quickbite_payment`)
-* [Apache Kafka 2.11+](https://kafka.apache.org/)
+* [Java JDK (Amazon Corretto, Temurin, or Oracle)](https://adoptium.net/)
+* [PostgreSQL](https://www.postgresql.org/) (Database `quickbite_payment`)
+* [Apache Kafka](https://kafka.apache.org/)
 
 ### 1. Build and Run
 ```bash

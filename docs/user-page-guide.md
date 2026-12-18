@@ -1,11 +1,11 @@
-# 📱 Hướng dẫn Triển khai Customer Web App (Next.js 16 / React 19 / Leaflet Map / Zustand)
+# 📱 Hướng dẫn Triển khai Customer Web App (Next.js / React / Leaflet Map / Zustand)
 
 > Tài liệu kỹ thuật chuẩn xác **100% theo mã nguồn thực tế** của ứng dụng giao diện khách hàng trong hệ sinh thái QuickBite:
-> - **Framework & Core:** `Next.js 16.3.0` (App Router), `React 19.2.8`, `TypeScript 5.0`
-> - **Styling & Icons:** `Tailwind CSS v4` (`@tailwindcss/postcss`), `Lucide React 1.31`
-> - **State Management & Forms:** `Zustand 5.0.15` (`cart.store`, `ui.store`), `React Hook Form 7.85` + `Zod 4.4`
-> - **Interactive Maps & GPS:** `Leaflet 1.9.4` + `React Leaflet 5.0.0` (Định vị địa chỉ & tracking giao hàng)
-> - **Animation & Cold-Start:** `Anime.js 4.5` trên `<BootScreen />` với `<ClientBootManager />`
+> - **Framework & Core:** `Next.js` (App Router), `React`, `TypeScript`
+> - **Styling & Icons:** `Tailwind CSS` (`@tailwindcss/postcss`), `Lucide React`
+> - **State Management & Forms:** `Zustand` (`cart.store`, `ui.store`), `React Hook Form` + `Zod`
+> - **Interactive Maps & GPS:** `Leaflet` + `React Leaflet` (Định vị địa chỉ & tracking giao hàng)
+> - **Animation & Cold-Start:** `Anime.js` trên `<BootScreen />` với `<ClientBootManager />`
 > - **Authentication:** `NextAuth 4.24` / `AuthModal` tích hợp Identity Service OIDC qua API Gateway.
 
 ---
@@ -37,17 +37,17 @@
 
 ## 2. Tech Stack & Thư viện Cốt lõi
 
-| Thành phần | Thư viện / Công nghệ | Phiên bản | Vai trò kỹ thuật |
-| :--- | :--- | :--- | :--- |
-| **Framework** | Next.js (App Router) | `16.3.0` | Server-Side Rendering (SSR), React Server Components (RSC) |
-| **UI Library** | React & React DOM | `19.2.8` | Component rendering, concurrent features |
-| **Styling** | Tailwind CSS v4 | `^4.0.0` | Modern CSS utilities (`@tailwindcss/postcss`) |
-| **Client State** | Zustand | `^5.0.15` | Quản lý Giỏ hàng (`cart.store`) & UI Drawer (`ui.store`) |
-| **Forms & Validation**| React Hook Form + Zod | `7.85` / `4.4` | Form checkout, cập nhật địa chỉ, đăng ký đối tác |
-| **Bản đồ số GPS** | Leaflet + React Leaflet | `1.9.4` / `5.0.0` | Hiển thị tọa độ giao hàng, ghim vị trí nhận món trên bản đồ |
-| **Authentication** | NextAuth + Custom Modal | `^4.24.15` | Xác thực OIDC / OAuth2 token qua Gateway |
-| **Icons** | Lucide React | `^1.31.0` | Bộ icon SVG nhẹ, đồng bộ |
-| **Animation** | Anime.js | `^4.5.0` | Hiệu ứng đồ thị topology trên màn hình `<BootScreen />` |
+| Thành phần | Thư viện / Công nghệ | Vai trò kỹ thuật |
+| :--- | :--- | :--- |
+| **Framework** | Next.js (App Router) | Server-Side Rendering (SSR), React Server Components (RSC) |
+| **UI Library** | React & React DOM | Component rendering, concurrent features |
+| **Styling** | Tailwind CSS | Modern CSS utilities (`@tailwindcss/postcss`) |
+| **Client State** | Zustand | Quản lý Giỏ hàng (`cart.store`) & UI Drawer (`ui.store`) |
+| **Forms & Validation**| React Hook Form + Zod | Form checkout, cập nhật địa chỉ, đăng ký đối tác |
+| **Bản đồ số GPS** | Leaflet + React Leaflet | Hiển thị tọa độ giao hàng, ghim vị trí nhận món trên bản đồ |
+| **Authentication** | NextAuth + Custom Modal | Xác thực OIDC / OAuth2 token qua Gateway |
+| **Icons** | Lucide React | Bộ icon SVG nhẹ, đồng bộ |
+| **Animation** | Anime.js | Hiệu ứng đồ thị topology trên màn hình `<BootScreen />` |
 
 ---
 
@@ -58,7 +58,7 @@ src/quick-bite-customer-web/
 ├── app/                                 # Next.js App Router (Root)
 │   ├── layout.tsx                       # Root Layout (ClientBootManager, Providers, ToastProvider)
 │   ├── page.tsx                         # Trang chủ (Hero Banner, Danh mục, Nhà hàng nổi bật - SSR)
-│   ├── globals.css                      # Tailwind v4 theme setup
+│   ├── globals.css                      # Tailwind theme setup
 │   ├── restaurant/
 │   │   └── [id]/page.tsx                # Trang chi tiết nhà hàng, danh mục món ăn & reviews
 │   ├── food/
@@ -119,7 +119,8 @@ src/quick-bite-customer-web/
 ### 4.3. Theo dõi Đơn hàng Trực quan (`/order/[orderId]`)
 * **`OrderStatusStepper`**: Hiển thị thanh tiến trình 5 bước: `Đã tiếp nhận ➔ Đã duyệt (Saga Confirmed) ➔ Đang nấu ➔ Đang giao ➔ Hoàn tất`.
 * Xem chi tiết từng món ăn đã đặt, topping đi kèm, tổng tiền và tọa độ giao hàng.
-* Hỗ trợ nút **Hủy đơn hàng** (`RefundOrderModal.tsx`): Kích hoạt API hủy đơn và luồng bù trừ (Compensation) tự động hoàn tiền/nhả kho.
+* Hỗ trợ nút **Hủy đơn / Yêu cầu hoàn tiền** (`RefundOrderModal.tsx`): Kích hoạt API hủy đơn hoặc hoàn tiền; tự động ẩn nút hoàn tiền khi đơn hàng đã hoàn thành quá 24 giờ hoặc khách đã xác nhận nhận hàng.
+* Sau khi đơn hàng hoàn tất (`Completed`), khách hàng có thể bấm **"Đã nhận hàng"** (gọi BFF `POST /api/order/[orderId]/confirm-receipt`) để xác nhận đã nhận đúng món ăn và mở khóa xuất hóa đơn ngay lập tức, đồng thời hỗ trợ **Xuất & tải hóa đơn điện tử PDF** (hiệu lực tải lại trong 2 tháng qua BFF `POST /api/order/[orderId]/bill` và `GET /api/order/[orderId]/bill/download`).
 * Sau khi đơn hàng hoàn tất (`Completed`), nút **Đánh giá món ăn** được kích hoạt để chuyển sang trang `/order/[orderId]/review`.
 
 ### 4.4. Đăng ký Đối tác Nhà hàng (`/partner-registration`)
@@ -153,7 +154,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 ## 6. Bản đồ Định vị GPS & Tracking Giao hàng (Leaflet)
 
-Ứng dụng tích hợp **Leaflet 1.9** và **React Leaflet 5** (được tải an toàn phía client tránh lỗi SSR `window is not defined`):
+Ứng dụng tích hợp **Leaflet** và **React Leaflet** (được tải an toàn phía client tránh lỗi SSR `window is not defined`):
 
 ```typescript
 // Component CheckoutMapPicker.tsx tải động
@@ -200,7 +201,7 @@ interface CartItem {
 ```json
 {
   "name": "quick-bite-customer-web",
-  "version": "0.1.0",
+  "version": "latest",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3002",
@@ -209,21 +210,21 @@ interface CartItem {
     "lint": "eslint"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.9.1",
-    "@types/leaflet": "^1.9.22",
-    "animejs": "^4.5.0",
-    "clsx": "^2.1.1",
-    "leaflet": "^1.9.4",
-    "lucide-react": "^1.31.0",
-    "next": "16.3.0",
-    "next-auth": "^4.24.15",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "react-hook-form": "^7.85.0",
-    "react-leaflet": "^5.0.0",
-    "tailwind-merge": "^3.6.0",
-    "zod": "^4.4.3",
-    "zustand": "^5.0.15"
+    "@hookform/resolvers": "latest",
+    "@types/leaflet": "latest",
+    "animejs": "latest",
+    "clsx": "latest",
+    "leaflet": "latest",
+    "lucide-react": "latest",
+    "next": "latest",
+    "next-auth": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "react-hook-form": "latest",
+    "react-leaflet": "latest",
+    "tailwind-merge": "latest",
+    "zod": "latest",
+    "zustand": "latest"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
