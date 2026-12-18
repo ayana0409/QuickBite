@@ -1,4 +1,4 @@
-import { OrderDto, DeliveryAddress } from '@/src/types/order.type';
+import { OrderDto, OrderBillDto, DeliveryAddress } from '@/src/types/order.type';
 import { apiClient } from './apiClient';
 
 /**
@@ -101,6 +101,78 @@ export async function refundOrder(
     return {
       success: false,
       message: error?.message || 'Lỗi khi gửi yêu cầu hoàn tiền',
+    };
+  }
+}
+
+/**
+ * Issue (or retrieve idempotently) the QuickSign electronic bill for an order completed > 24h.
+ */
+export async function issueOrderBill(
+  orderId: string
+): Promise<{ success: boolean; data?: OrderBillDto; message?: string }> {
+  if (!orderId) return { success: false, message: 'Thiếu mã đơn hàng' };
+
+  try {
+    const data = await apiClient.post<OrderBillDto>(`/api/order/${orderId}/bill`, {});
+    return {
+      success: true,
+      data,
+    };
+  } catch (error: any) {
+    console.error(`[issueOrderBill] Failed for order ${orderId}:`, error);
+    return {
+      success: false,
+      message: error?.message || 'Không thể xuất hóa đơn điện tử',
+    };
+  }
+}
+
+/**
+ * Download the signed PDF electronic bill via the Next.js binary proxy route.
+ */
+export async function downloadOrderBill(
+  orderId: string,
+  orderCode?: string
+): Promise<{ success: boolean; message?: string }> {
+  if (!orderId) return { success: false, message: 'Thiếu mã đơn hàng' };
+
+  try {
+    const response = await fetch(`/api/order/${orderId}/bill/download`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => null);
+      return {
+        success: false,
+        message: errorData?.message || 'Không thể tải xuống hóa đơn điện tử',
+      };
+    }
+
+    const blob = await response.blob();
+    const disposition = response.headers.get('content-disposition') || '';
+    const fileNameMatch = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)"?/i);
+    const fileName = fileNameMatch?.[1]
+      ? decodeURIComponent(fileNameMatch[1].trim())
+      : `QuickBite_Bill_${orderCode || orderId}.pdf`;
+
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(objectUrl);
+
+    return { success: true };
+  } catch (error: any) {
+    console.error(`[downloadOrderBill] Failed for order ${orderId}:`, error);
+    return {
+      success: false,
+      message: error?.message || 'Lỗi kết nối khi tải hóa đơn điện tử',
     };
   }
 }

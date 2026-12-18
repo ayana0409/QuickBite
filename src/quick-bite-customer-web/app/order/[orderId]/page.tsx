@@ -29,9 +29,13 @@ import {
   AlertTriangle,
   Star,
   Wallet,
+  Download,
+  Copy,
+  Check,
+  FileText,
 } from 'lucide-react';
 import { OrderDto, OrderStatus, PaymentDto, DeliveryAddress } from '@/src/types/order.type';
-import { getOrderById, cancelOrder } from '@/src/lib/api/order';
+import { getOrderById, cancelOrder, issueOrderBill, downloadOrderBill } from '@/src/lib/api/order';
 import { getPaymentByOrderId } from '@/src/lib/api/payment';
 import { checkOrderReviewed } from '@/src/lib/api/review';
 import { useWalletStore } from '@/src/store/wallet.store';
@@ -62,6 +66,9 @@ export default function OrderDetailPage({ params }: PageProps) {
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [issuingBill, setIssuingBill] = useState(false);
+  const [downloadingBill, setDownloadingBill] = useState(false);
+  const [copiedDocCode, setCopiedDocCode] = useState(false);
   const refreshWallet = useWalletStore((state) => state.refreshWallet);
   const walletSyncedRef = useRef(false);
 
@@ -278,6 +285,56 @@ export default function OrderDetailPage({ params }: PageProps) {
     router.push(sandboxUrl);
   };
 
+  const handleIssueBill = async () => {
+    if (!order) return;
+    setIssuingBill(true);
+    try {
+      const res = await issueOrderBill(order.id);
+      if (res.success && res.data) {
+        setOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                quickSignDocumentCode: res.data!.documentCode,
+                billIssuedAt: res.data!.issuedAt,
+                billDownloadExpiresAt: res.data!.downloadExpiresAt,
+                isBillDownloadable: res.data!.isDownloadable,
+              }
+            : prev
+        );
+        success('Xuất hóa đơn điện tử thành công');
+      } else {
+        toastError(res.message || 'Không thể xuất hóa đơn điện tử');
+      }
+    } finally {
+      setIssuingBill(false);
+    }
+  };
+
+  const handleDownloadBill = async () => {
+    if (!order) return;
+    setDownloadingBill(true);
+    try {
+      const res = await downloadOrderBill(order.id, order.orderCode);
+      if (!res.success) {
+        toastError(res.message || 'Không thể tải hóa đơn điện tử');
+      }
+    } finally {
+      setDownloadingBill(false);
+    }
+  };
+
+  const handleCopyDocumentCode = async (docCode: string) => {
+    try {
+      await navigator.clipboard.writeText(docCode);
+      setCopiedDocCode(true);
+      success('Đã sao chép mã hóa đơn');
+      setTimeout(() => setCopiedDocCode(false), 2000);
+    } catch {
+      toastError('Không thể sao chép mã hóa đơn');
+    }
+  };
+
   // Handle Cancel Order Confirmation
   const handleConfirmCancel = async () => {
     if (!order) return;
@@ -377,8 +434,9 @@ export default function OrderDetailPage({ params }: PageProps) {
   // Rules for available actions
   const canUpdateAddress = ['draft', 'waitingpayment', 'pending', 'submitted', 'confirmed'].includes(statusLower);
   const canCancelOrder = ['draft', 'waitingpayment', 'pending', 'submitted', 'confirmed', 'preparing'].includes(statusLower);
-  const canRefundOrder = ['delivered', 'completed'].includes(statusLower);
-  const canReviewOrder = ['delivered', 'completed'].includes(statusLower);
+  const isCompletedOrder = ['delivered', 'completed'].includes(statusLower);
+  const canRefundOrder = isCompletedOrder && order.isRefundable !== false;
+  const canReviewOrder = isCompletedOrder;
 
   return (
     <div className="min-h-screen bg-[#fdfbf7] py-8 sm:py-12 text-slate-900">
@@ -433,7 +491,7 @@ export default function OrderDetailPage({ params }: PageProps) {
               </button>
             )}
 
-            {/* Refund Button (available when delivered/completed) */}
+            {/* Refund Button (available when delivered/completed and within 24h window) */}
             {canRefundOrder && (
               <button
                 type="button"
@@ -801,6 +859,138 @@ export default function OrderDetailPage({ params }: PageProps) {
               </div>
             </div>
           </div>
+
+          {/* Electronic Bill Section */}
+          {isCompletedOrder && (
+            <div className="mt-6 pt-6 border-t border-slate-100">
+              <h3 className="text-xs font-black text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-orange-500" />
+                <span>Hóa đơn điện tử</span>
+              </h3>
+
+              <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-100">
+                {!order.quickSignDocumentCode ? (
+                  order.isBillEligible ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="text-sm font-bold text-slate-900">
+                          Xuất hóa đơn cho đơn hàng này
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Lưu dưới dạng file PDF, có thể tải lại trong vòng 2 tháng.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleIssueBill}
+                        disabled={issuingBill}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white text-xs font-bold shadow-md shadow-orange-500/20 active:scale-98 transition-all shrink-0 cursor-pointer disabled:opacity-60"
+                      >
+                        {issuingBill ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Đang xuất...</span>
+                          </>
+                        ) : (
+                          <>
+                            <FileText className="w-4 h-4" />
+                            <span>Xuất hóa đơn</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-3">
+                      <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-bold text-slate-800">
+                          Hóa đơn chưa sẵn sàng
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {order.billEligibleAt ? (
+                            <>
+                              Bạn có thể xuất hóa đơn sau{' '}
+                              <strong className="text-slate-700">
+                                {new Date(order.billEligibleAt).toLocaleString('vi-VN')}
+                              </strong>
+                              .
+                            </>
+                          ) : (
+                            'Hóa đơn sẽ khả dụng sau 24 giờ kể từ khi giao hàng thành công.'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs text-slate-500 font-medium">Mã hóa đơn:</span>
+                        <code className="text-xs font-mono font-bold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                          {order.quickSignDocumentCode}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyDocumentCode(order.quickSignDocumentCode!)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                        >
+                          {copiedDocCode ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-700">Đã chép</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Sao chép</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {(order.billIssuedAt || order.billDownloadExpiresAt) && (
+                        <p className="text-[11px] text-slate-500">
+                          {order.billIssuedAt && (
+                            <>Ngày xuất: {new Date(order.billIssuedAt).toLocaleString('vi-VN')}</>
+                          )}
+                          {order.billIssuedAt && order.billDownloadExpiresAt && ' · '}
+                          {order.billDownloadExpiresAt && (
+                            <>Tải lại đến {new Date(order.billDownloadExpiresAt).toLocaleString('vi-VN')}</>
+                          )}
+                        </p>
+                      )}
+                      {order.isBillDownloadable === false && (
+                        <p className="text-[11px] text-slate-500">
+                          Đã quá thời hạn 2 tháng tải lại file PDF.
+                        </p>
+                      )}
+                    </div>
+
+                    {order.isBillDownloadable !== false && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadBill}
+                        disabled={downloadingBill}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 active:scale-98 transition-all shrink-0 cursor-pointer disabled:opacity-60"
+                      >
+                        {downloadingBill ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Đang tải...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="w-4 h-4" />
+                            <span>Tải hóa đơn (PDF)</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
