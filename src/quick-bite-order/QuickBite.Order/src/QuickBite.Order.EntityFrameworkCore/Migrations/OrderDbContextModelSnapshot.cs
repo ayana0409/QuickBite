@@ -106,6 +106,9 @@ namespace QuickBite.Order.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("varchar(8)");
 
+                    b.Property<DateTime?>("CustomerConfirmedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("char(36)");
 

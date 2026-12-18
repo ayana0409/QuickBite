@@ -44,6 +44,8 @@ public class Order : FullAuditedAggregateRoot<Guid>
 
     public DateTime? CompletedAt { get; private set; }
 
+    public DateTime? CustomerConfirmedAt { get; private set; }
+
     public string? QuickSignDocumentId { get; private set; }
 
     public string? QuickSignDocumentCode { get; private set; }
@@ -333,11 +335,31 @@ public class Order : FullAuditedAggregateRoot<Guid>
     }
 
     /// <summary>
+    /// Records customer receipt confirmation on a completed order, locking refunds and unlocking bill issuance immediately.
+    /// </summary>
+    public void ConfirmReceipt(DateTime? utcNow = null)
+    {
+        if (Status != OrderStatus.Completed)
+        {
+            throw new BusinessException(
+                code: OrderDomainErrorCodes.InvalidOrderStatus,
+                message: $"Cannot confirm receipt for order in status '{Status}'."
+            );
+        }
+
+        if (CustomerConfirmedAt.HasValue)
+            return;
+
+        CustomerConfirmedAt = utcNow ?? DateTime.UtcNow;
+        AddStatusHistory(Status, Status, "Customer confirmed order receipt", ChangedBy.Customer);
+    }
+
+    /// <summary>
     /// Returns true if the order is completed and within the allowed refund window.
     /// </summary>
     public bool CanRefund(DateTime utcNow, TimeSpan refundWindow)
     {
-        if (Status != OrderStatus.Completed)
+        if (Status != OrderStatus.Completed || CustomerConfirmedAt.HasValue)
             return false;
 
         var deadline = GetRefundDeadline(refundWindow);
@@ -345,21 +367,37 @@ public class Order : FullAuditedAggregateRoot<Guid>
     }
 
     /// <summary>
+    /// Returns true if the customer can still confirm receipt of this completed order.
+    /// </summary>
+    public bool CanConfirmReceipt(DateTime utcNow, TimeSpan refundWindow)
+    {
+        return Status == OrderStatus.Completed
+            && !CustomerConfirmedAt.HasValue
+            && CanRefund(utcNow, refundWindow);
+    }
+
+    /// <summary>
     /// Returns the UTC timestamp when the order becomes eligible for electronic bill issuance.
     /// </summary>
     public DateTime? GetBillEligibleAt(TimeSpan refundWindow)
     {
+        if (CustomerConfirmedAt.HasValue)
+            return CustomerConfirmedAt.Value;
+
         var completedAt = GetEffectiveCompletedAt();
         return completedAt?.Add(refundWindow);
     }
 
     /// <summary>
-    /// Returns true if the order has been completed for at least the refund cutoff window and is eligible for billing.
+    /// Returns true if the order has been confirmed by the customer or completed for at least the refund cutoff window.
     /// </summary>
     public bool CanIssueBill(DateTime utcNow, TimeSpan refundWindow)
     {
         if (Status != OrderStatus.Completed)
             return false;
+
+        if (CustomerConfirmedAt.HasValue)
+            return true;
 
         var eligibleAt = GetBillEligibleAt(refundWindow);
         return eligibleAt.HasValue && utcNow >= eligibleAt.Value;
@@ -534,7 +572,11 @@ public class Order : FullAuditedAggregateRoot<Guid>
         }).ToList();
     }
 
-    private void AddStatusHistory(OrderStatus? fromStatus, OrderStatus toStatus, string note)
+    private void AddStatusHistory(
+        OrderStatus? fromStatus,
+        OrderStatus toStatus,
+        string note,
+        ChangedBy changedBy = ChangedBy.System)
     {
         StatusHistories.Add(new OrderStatusHistory(
             Guid.NewGuid(),
@@ -542,7 +584,7 @@ public class Order : FullAuditedAggregateRoot<Guid>
             fromStatus,
             toStatus,
             note,
-            ChangedBy.System));
+            changedBy));
     }
 
     private void EnsureCanConfirm()
@@ -592,6 +634,15 @@ public class Order : FullAuditedAggregateRoot<Guid>
                 code: OrderDomainErrorCodes.InvalidOrderStatus,
                 message: $"Cannot refund order in status '{Status}'."
             );
+        }
+
+        if (CustomerConfirmedAt.HasValue)
+        {
+            throw new BusinessException(
+                code: OrderDomainErrorCodes.OrderAlreadyConfirmedByCustomer,
+                message: "Order receipt has already been confirmed by the customer and cannot be refunded."
+            )
+            .WithData("CustomerConfirmedAt", CustomerConfirmedAt.Value);
         }
 
         var effectiveCompletedAt = GetEffectiveCompletedAt();

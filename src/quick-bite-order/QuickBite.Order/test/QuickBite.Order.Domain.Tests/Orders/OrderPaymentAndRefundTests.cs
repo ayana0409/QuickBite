@@ -232,4 +232,56 @@ public class OrderPaymentAndRefundTests : OrderDomainTestBase<OrderDomainTestMod
         order.CanDownloadBill(expiresAt).ShouldBeTrue();
         order.CanDownloadBill(expiresAt.AddSeconds(1)).ShouldBeFalse();
     }
+
+    [Fact]
+    public void ConfirmReceipt_Should_Set_CustomerConfirmedAt_Lock_Refund_And_Unlock_Bill_Immediately()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Completed, PaymentMethod.Wallet);
+        var completedAt = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+        typeof(AggregateRoots).GetProperty(nameof(AggregateRoots.CompletedAt))!.SetValue(order, completedAt);
+
+        var confirmedAt = completedAt.AddMinutes(15);
+        var refundWindow = TimeSpan.FromHours(24);
+
+        order.CanConfirmReceipt(confirmedAt, refundWindow).ShouldBeTrue();
+        order.ConfirmReceipt(confirmedAt);
+
+        order.CustomerConfirmedAt.ShouldBe(confirmedAt);
+        order.CanConfirmReceipt(confirmedAt, refundWindow).ShouldBeFalse();
+        order.CanRefund(confirmedAt, refundWindow).ShouldBeFalse();
+        order.CanIssueBill(confirmedAt, refundWindow).ShouldBeTrue();
+
+        order.StatusHistories.ShouldContain(h =>
+            h.FromStatus == OrderStatus.Completed &&
+            h.ToStatus == OrderStatus.Completed &&
+            h.ChangedBy == ChangedBy.Customer);
+
+        var ex = Should.Throw<BusinessException>(() =>
+            order.RequestRefund("Changed mind", confirmedAt, refundWindow));
+        ex.Code.ShouldBe(OrderDomainErrorCodes.OrderAlreadyConfirmedByCustomer);
+    }
+
+    [Fact]
+    public void ConfirmReceipt_Should_Be_Idempotent()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Completed, PaymentMethod.Wallet);
+        var firstConfirmedAt = new DateTime(2026, 12, 18, 10, 15, 0, DateTimeKind.Utc);
+
+        order.ConfirmReceipt(firstConfirmedAt);
+        var historyCountAfterFirst = order.StatusHistories.Count;
+
+        order.ConfirmReceipt(firstConfirmedAt.AddMinutes(5));
+
+        order.CustomerConfirmedAt.ShouldBe(firstConfirmedAt);
+        order.StatusHistories.Count.ShouldBe(historyCountAfterFirst);
+    }
+
+    [Fact]
+    public void ConfirmReceipt_Should_Throw_When_Order_Is_Not_Completed()
+    {
+        var order = CreateOrderWithStatus(OrderStatus.Delivering, PaymentMethod.Wallet);
+
+        var ex = Should.Throw<BusinessException>(() => order.ConfirmReceipt(DateTime.UtcNow));
+        ex.Code.ShouldBe(OrderDomainErrorCodes.InvalidOrderStatus);
+    }
 }

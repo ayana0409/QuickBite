@@ -15,6 +15,7 @@
     "Order:000008": "Hóa đơn chưa sẵn sàng. Bạn có thể xuất hóa đơn sau 24 giờ kể từ khi nhận hàng thành công.",
     "Order:000009": "Đơn hàng này chưa được xuất hóa đơn điện tử.",
     "Order:000010": "Đã quá thời hạn 2 tháng để tải lại file PDF hóa đơn.",
-    "Order:000011": "Hệ thống xuất hóa đơn đang tạm thời bận. Vui lòng thử lại sau ít phút."
+    "Order:000011": "Hệ thống xuất hóa đơn đang tạm thời bận. Vui lòng thử lại sau ít phút.",
+    "Order:000012": "Bạn đã xác nhận nhận hàng cho đơn này nên không thể yêu cầu hoàn tiền."
   }
 }

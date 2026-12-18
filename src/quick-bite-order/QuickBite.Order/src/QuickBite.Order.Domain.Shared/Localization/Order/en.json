@@ -15,6 +15,7 @@
     "Order:000008": "The electronic receipt is not ready yet. It will be available 24 hours after delivery is completed.",
     "Order:000009": "No electronic receipt has been issued for this order yet.",
     "Order:000010": "The 2-month window to download the PDF receipt has expired.",
-    "Order:000011": "The electronic receipt service is temporarily busy. Please try again in a few moments."
+    "Order:000011": "The electronic receipt service is temporarily busy. Please try again in a few moments.",
+    "Order:000012": "You have already confirmed receipt of this order and can no longer request a refund."
   }
 }

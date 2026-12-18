@@ -83,6 +83,7 @@ export interface OrderDto {
   items: OrderItemDto[];
   creationTime: string;
   completedAt?: string | null;
+  customerConfirmedAt?: string | null;
   quickSignDocumentCode?: string | null;
   billIssuedAt?: string | null;
   billDownloadExpiresAt?: string | null;
@@ -91,6 +92,7 @@ export interface OrderDto {
   isBillEligible?: boolean;
   billEligibleAt?: string | null;
   isBillDownloadable?: boolean;
+  canConfirmReceipt?: boolean;
 }
 
 export interface OrderBillDto {

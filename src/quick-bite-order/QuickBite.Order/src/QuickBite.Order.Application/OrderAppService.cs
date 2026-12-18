@@ -13,6 +13,7 @@ using QuickBite.Order.Extensions;
 using QuickBite.Order.Domain.Shared.Event;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Application.Dtos;
+using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.EventBus.Distributed;
 using Microsoft.AspNetCore.Authorization;
@@ -712,6 +713,27 @@ public class OrderAppService :
     }
 
     /// <summary>
+    /// Confirms order receipt by the owning customer, locking refunds and unlocking electronic bill issuance immediately.
+    /// </summary>
+    [Authorize]
+    public async Task<OrderDto> ConfirmReceiptAsync(Guid id)
+    {
+        var order = await _orderRepository.GetAsync(id, includeDetails: true);
+
+        if (!CurrentUser.Id.HasValue || CurrentUser.Id.Value != order.CustomerId)
+        {
+            throw new AbpAuthorizationException("Only the customer who placed this order can confirm receipt.");
+        }
+
+        order.ConfirmReceipt(DateTime.UtcNow);
+        await _orderRepository.UpdateAsync(order, autoSave: true);
+
+        var dto = ObjectMapper.Map<OrderEntity, OrderDto>(order);
+        PopulateBillingState(dto, order);
+        return dto;
+    }
+
+    /// <summary>
     /// Aggregates and returns real-time order and revenue statistics for a specific restaurant.
     /// </summary>
     public async Task<RestaurantOrderStatisticsDto> GetStatisticsAsync(GetOrderStatisticsInput input)
@@ -1085,6 +1107,7 @@ public class OrderAppService :
         dto.BillEligibleAt = order.GetBillEligibleAt(refundWindow);
         dto.IsBillEligible = order.CanIssueBill(utcNow, refundWindow);
         dto.IsBillDownloadable = order.CanDownloadBill(utcNow);
+        dto.CanConfirmReceipt = order.CanConfirmReceipt(utcNow, refundWindow);
     }
 
     /// <summary>

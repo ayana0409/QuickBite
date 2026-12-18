@@ -35,7 +35,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { OrderDto, OrderStatus, PaymentDto, DeliveryAddress } from '@/src/types/order.type';
-import { getOrderById, cancelOrder, issueOrderBill, downloadOrderBill } from '@/src/lib/api/order';
+import { getOrderById, cancelOrder, issueOrderBill, downloadOrderBill, confirmOrderReceipt } from '@/src/lib/api/order';
 import { getPaymentByOrderId } from '@/src/lib/api/payment';
 import { checkOrderReviewed } from '@/src/lib/api/review';
 import { useWalletStore } from '@/src/store/wallet.store';
@@ -66,6 +66,8 @@ export default function OrderDetailPage({ params }: PageProps) {
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [isConfirmReceiptModalOpen, setIsConfirmReceiptModalOpen] = useState(false);
+  const [confirmingReceipt, setConfirmingReceipt] = useState(false);
   const [issuingBill, setIssuingBill] = useState(false);
   const [downloadingBill, setDownloadingBill] = useState(false);
   const [copiedDocCode, setCopiedDocCode] = useState(false);
@@ -335,6 +337,35 @@ export default function OrderDetailPage({ params }: PageProps) {
     }
   };
 
+  const handleConfirmReceipt = async () => {
+    if (!order) return;
+    setConfirmingReceipt(true);
+    try {
+      const res = await confirmOrderReceipt(order.id);
+      if (res.success) {
+        setOrder((prev) => {
+          if (!prev) return prev;
+          if (res.data) {
+            return { ...prev, ...res.data };
+          }
+          return {
+            ...prev,
+            customerConfirmedAt: new Date().toISOString(),
+            isRefundable: false,
+            isBillEligible: true,
+            canConfirmReceipt: false,
+          };
+        });
+        setIsConfirmReceiptModalOpen(false);
+        success('Đã xác nhận nhận hàng thành công');
+      } else {
+        toastError(res.message || 'Không thể xác nhận đã nhận hàng');
+      }
+    } finally {
+      setConfirmingReceipt(false);
+    }
+  };
+
   // Handle Cancel Order Confirmation
   const handleConfirmCancel = async () => {
     if (!order) return;
@@ -435,6 +466,7 @@ export default function OrderDetailPage({ params }: PageProps) {
   const canUpdateAddress = ['draft', 'waitingpayment', 'pending', 'submitted', 'confirmed'].includes(statusLower);
   const canCancelOrder = ['draft', 'waitingpayment', 'pending', 'submitted', 'confirmed', 'preparing'].includes(statusLower);
   const isCompletedOrder = ['delivered', 'completed'].includes(statusLower);
+  const canConfirmReceipt = isCompletedOrder && order.canConfirmReceipt === true;
   const canRefundOrder = isCompletedOrder && order.isRefundable !== false;
   const canReviewOrder = isCompletedOrder;
 
@@ -488,6 +520,18 @@ export default function OrderDetailPage({ params }: PageProps) {
               >
                 <XCircle className="w-3.5 h-3.5" />
                 <span>Hủy đơn hàng</span>
+              </button>
+            )}
+
+            {/* Confirm Receipt Button (available for completed orders within refund window) */}
+            {canConfirmReceipt && (
+              <button
+                type="button"
+                onClick={() => setIsConfirmReceiptModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Đã nhận hàng</span>
               </button>
             )}
 
@@ -1011,6 +1055,55 @@ export default function OrderDetailPage({ params }: PageProps) {
         totalAmount={totalAmount}
         onSuccess={handleRefundSuccess}
       />
+
+      {/* Confirm Receipt Modal */}
+      {isConfirmReceiptModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div
+            className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-emerald-100 text-center animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4 shadow-md shadow-emerald-500/20">
+              <CheckCircle2 className="w-7 h-7" />
+            </div>
+
+            <h3 className="text-lg font-black text-slate-900 mb-1.5">
+              Xác nhận đã nhận hàng?
+            </h3>
+            <p className="text-xs text-slate-500 mb-6 leading-relaxed">
+              Bạn xác nhận đã nhận đủ và đúng món cho đơn hàng{' '}
+              <strong>#{order.orderCode || order.id.slice(0, 8)}</strong>. Sau khi xác nhận, bạn sẽ không thể yêu cầu hoàn tiền và có thể xuất hóa đơn điện tử ngay.
+            </p>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setIsConfirmReceiptModalOpen(false)}
+                disabled={confirmingReceipt}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Để sau
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmReceipt}
+                disabled={confirmingReceipt}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/25 active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {confirmingReceipt ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang xác nhận...</span>
+                  </>
+                ) : (
+                  <span>Xác nhận</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Cancel Confirmation Modal */}
       {isCancelConfirmOpen && (

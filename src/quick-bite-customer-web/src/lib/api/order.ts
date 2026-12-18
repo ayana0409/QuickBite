@@ -176,3 +176,26 @@ export async function downloadOrderBill(
     };
   }
 }
+
+/**
+ * Confirm receipt of a completed order by the customer, unlocking immediate electronic bill issuance.
+ */
+export async function confirmOrderReceipt(
+  orderId: string
+): Promise<{ success: boolean; data?: OrderDto; message?: string }> {
+  if (!orderId) return { success: false, message: 'Thiếu mã đơn hàng' };
+
+  try {
+    const data = await apiClient.post<OrderDto>(`/api/order/${orderId}/confirm-receipt`, {});
+    return {
+      success: true,
+      data,
+    };
+  } catch (error: any) {
+    console.error(`[confirmOrderReceipt] Failed for order ${orderId}:`, error);
+    return {
+      success: false,
+      message: error?.message || 'Không thể xác nhận đã nhận hàng',
+    };
+  }
+}

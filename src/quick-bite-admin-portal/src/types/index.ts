@@ -103,6 +103,7 @@ export interface Order {
   deliveryAddress?: DeliveryAddressDetails | string;
   statusHistories?: OrderStatusHistory[];
   completedAt?: string | null;
+  customerConfirmedAt?: string | null;
   quickSignDocumentCode?: string | null;
   billIssuedAt?: string | null;
   billDownloadExpiresAt?: string | null;
@@ -111,6 +112,7 @@ export interface Order {
   isBillEligible?: boolean;
   billEligibleAt?: string | null;
   isBillDownloadable?: boolean;
+  canConfirmReceipt?: boolean;
 }
 
 export interface OrderBillDto {

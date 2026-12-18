@@ -35,6 +35,8 @@ public class OrderDto
 
     public DateTime? CompletedAt { get; set; }
 
+    public DateTime? CustomerConfirmedAt { get; set; }
+
     public string? QuickSignDocumentCode { get; set; }
 
     public DateTime? BillIssuedAt { get; set; }
@@ -50,4 +52,6 @@ public class OrderDto
     public DateTime? BillEligibleAt { get; set; }
 
     public bool IsBillDownloadable { get; set; }
+
+    public bool CanConfirmReceipt { get; set; }
 }
